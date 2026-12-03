@@ -1,10 +1,15 @@
+<!-- ============================================================
+  SCAN LJK UJIAN — Aplikasi Satu File (HTML + CSS + JS)
+  Backend: Supabase (Auth + PostgreSQL) | PWA 1 File | Siap Blogger
+  UI/UX: Clean Corporate SaaS Royal Cobalt Blue & Glassmorphism
+  ============================================================ -->
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Scan LJK Ujian | UPTD SDN 271 Mario</title>
-<link rel="manifest" id="pwaManifest" href="data:application/manifest+json,%7B%22name%22%3A%22Scan%20LJK%20Ujian%22%2C%22short_name%22%3A%22Scan%20LJK%22%2C%22start_url%22%3A%22.%22%2C%22scope%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22any%22%2C%22background_color%22%3A%22%231D5BD6%22%2C%22theme_color%22%3A%22%231D5BD6%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2000/svg%2522%2520viewBox%253D%25220%25200%2520512%2520512%2522%253E%253Crect%2520width%253D%2522512%2522%2520height%253D%2522512%2522%2520rx%253D%2522110%2522%2520fill%253D%2522%25231D5BD6%2522/%253E%253Crect%2520x%253D%2522140%2522%2520y%253D%252290%2522%2520width%253D%2522232%2522%2520height%253D%2522332%2522%2520rx%253D%252228%2522%2520fill%253D%2522%2523fff%2522/%253E%253Cg%2520fill%253D%2522%25231D5BD6%2522%253E%253Ccircle%2520cx%253D%2522200%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522/%253E%253Ccircle%2520cx%253D%2522256%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522312%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522200%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522256%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522/%253E%253Ccircle%2520cx%253D%2522312%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253C/g%253E%253Crect%2520x%253D%2522120%2522%2520y%253D%2522330%2522%2520width%253D%2522272%2522%2520height%253D%252214%2522%2520rx%253D%25227%2522%2520fill%253D%2522%2523F59E0B%2522/%253E%253C/svg%253E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image/svg%2Bxml%22%2C%22purpose%22%3A%22any%22%7D%5D%7D">
+<link rel="manifest" id="pwaManifest" href="data:application/manifest+json,%7B%22name%22%3A%22Scan%20LJK%20Ujian%22%2C%22short_name%22%3A%22Scan%20LJK%22%2C%22start_url%22%3A%22.%22%2C%22scope%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22any%22%2C%22background_color%22%3A%22%231D5BD6%22%2C%22theme_color%22%3A%22%231D5BD6%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2522%2520viewBox%253D%25220%25200%2520512%2520512%2522%253E%253Crect%2520width%253D%2522512%2522%2520height%253D%2522512%2522%2520rx%253D%2522110%2522%2520fill%253D%2522%25231D5BD6%2522/%253E%253Crect%2520x%253D%2522140%2522%2520y%253D%252290%2522%2520width%253D%2522232%2522%2520height%253D%2522332%2522%2520rx%253D%252228%2522%2520fill%253D%2522%2523fff%2522/%253E%253Cg%2520fill%253D%2522%25231D5BD6%2522%253E%253Ccircle%2520cx%253D%2522200%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522/%253E%253Ccircle%2520cx%253D%2522256%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522312%2522%2520cy%253D%2522170%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522200%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253Ccircle%2520cx%253D%2522256%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522/%253E%253Ccircle%2520cx%253D%2522312%2522%2520cy%253D%2522250%2522%2520r%253D%252220%2522%2520fill%253D%2522none%2522%2520stroke%253D%2522%25231D5BD6%2522%2520stroke-width%253D%25228%2522/%253E%253C/g%253E%253Crect%2520x%253D%2522120%2522%2520y%253D%2522330%2522%2520width%253D%2522272%2522%2520height%253D%252214%2522%2520rx%253D%25227%2522%2520fill%253D%2522%2523F59E0B%2522/%253E%253C/svg%253E%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image/svg%2Bxml%22%2C%22purpose%22%3A%22any%22%7D%5D%7D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#1D5BD6">
@@ -52,7 +57,7 @@
   box-shadow:0 28px 80px rgba(10, 32, 84, 0.36);
 }
 
-/* Sidebar Kiri (Royal Cobalt Blue #1D5BD6 dengan Top Header Putih Melengkung ala Referensi) */
+/* Sidebar Kiri (Royal Cobalt Blue #1D5BD6 dengan Top Header Putih Melengkung) */
 #ljkApp .side{
   width:236px;background:var(--pri);
   display:flex;flex-direction:column;
@@ -83,7 +88,7 @@
 #ljkApp .brand-txt b{display:block;font-size:16.5px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--pri)}
 #ljkApp .brand-txt small{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.02em}
 
-/* Tombol Aksi Utama Putih Pil di Atas Sidebar (Ala "Upload New Files" pada Referensi) */
+/* Tombol Aksi Utama Putih Pil di Atas Sidebar */
 #ljkApp .side-cta{
   margin:4px 18px 14px 18px;
   height:42px;border-radius:999px;
@@ -122,7 +127,7 @@
   box-shadow:6px -6px 0 6px var(--bg);
 }
 
-/* Widget Progres LJK di Kiri Bawah Sidebar (Ala "STORAGE DETAILS" di Gambar Referensi) */
+/* Widget Progres LJK di Kiri Bawah Sidebar */
 #ljkApp .side-storage{
   margin:12px 18px 10px 18px;
   padding:14px 14px 12px;
@@ -176,6 +181,11 @@
   width:32px;height:32px;border-radius:10px;background:var(--pri);color:#fff;
   display:grid;place-items:center;
 }
+#ljkApp .preview-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;
+  padding:4px 12px;border-radius:999px;font-size:11px;font-weight:800;
+}
 #ljkApp .search{flex:1;max-width:420px;margin-left:auto;position:relative}
 #ljkApp .search input{
   width:100%;height:42px;border-radius:999px;
@@ -210,7 +220,8 @@
 #ljkApp .user b{display:block;font-weight:700;font-size:13px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 #ljkApp .user small{display:block;color:var(--muted);font-size:11px;margin-top:-2px}
 #ljkApp .menu{
-  position:absolute;right:0;top:50px;background:#fff;
+  position:absolute;right:0;top:50px;background:rgba(255,255,255,.96);
+  backdrop-filter:blur(12px);
   border:1px solid var(--line);border-radius:18px;
   box-shadow:0 16px 42px rgba(23,32,51,.14);
   padding:8px;min-width:205px;z-index:25;
@@ -267,7 +278,7 @@
 #ljkApp .cobalt-pill b{display:block;font-size:24px;font-weight:800;line-height:1.1}
 #ljkApp .cobalt-pill .sub-m{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.2);font-size:11px;color:#EBF2FF;display:flex;justify-content:space-between;gap:8px}
 
-/* 4 Folder-Style KPI Cards (Terinspirasi dari "QUICK ACCESS" Folder Cards pada Gambar Referensi) */
+/* 4 Folder-Style KPI Cards */
 #ljkApp .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:26px}
 #ljkApp .stat{
   display:block;text-align:left;width:100%;
@@ -349,7 +360,7 @@
 #ljkApp .fg{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 #ljkApp .fg .full{grid-column:1/-1}
 
-/* Tabel & Pagination (Terinspirasi "ALL FILES" List di Gambar Referensi) */
+/* Tabel & Pagination */
 #ljkApp .tw{
   overflow:auto;border-radius:20px;background:#fff;
   border:1px solid var(--line);box-shadow:var(--shadow);
@@ -374,9 +385,9 @@
 #ljkApp .jc .m{color:var(--muted);font-size:12px;display:grid;gap:4px;margin:8px 0 14px}
 #ljkApp .jc .ba{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 
-/* Modal & Tabs */
-#ljkApp .ovl{position:absolute;inset:0;background:rgba(15,28,56,.52);backdrop-filter:blur(4px);display:grid;place-items:center;z-index:50;padding:14px;overflow:auto}
-#ljkApp .modal{background:#fff;border-radius:26px;padding:26px;width:100%;max-width:580px;max-height:94vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.28);border:1px solid var(--line)}
+/* Modal Glassmorphism & Tabs */
+#ljkApp .ovl{position:absolute;inset:0;background:rgba(15,28,56,.48);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;z-index:50;padding:14px;overflow:auto}
+#ljkApp .modal{background:rgba(255,255,255,.97);backdrop-filter:blur(16px);border-radius:26px;padding:26px;width:100%;max-width:580px;max-height:94vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.85)}
 #ljkApp .modal.lg{max-width:1060px}#ljkApp .modal.sm{max-width:400px}
 #ljkApp .modal h3{font-size:19px;font-weight:800;margin-bottom:14px;color:var(--ink)}
 #ljkApp .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:10px}
@@ -418,13 +429,13 @@
 #ljkApp .warn{background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:14px;padding:10px 14px;font-size:12px;margin-bottom:8px;font-weight:500}
 #ljkApp .info{background:var(--pri-soft);color:var(--ink);border:1px solid #CFE0FF;border-radius:14px;padding:10px 14px;font-size:12px;margin-bottom:12px}
 
-/* Halaman Login */
+/* Halaman Login Glassmorphism */
 #ljkApp .login{position:absolute;inset:0;display:grid;place-items:center;padding:16px;overflow:auto}
 #ljkApp .lcard{
-  position:relative;background:rgba(255,255,255,.97);
-  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  position:relative;background:rgba(255,255,255,.94);
+  backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
   border:1px solid rgba(255,255,255,.9);border-radius:32px;
-  padding:34px 30px;width:100%;max-width:410px;
+  padding:34px 30px;width:100%;max-width:420px;
   box-shadow:0 30px 80px rgba(10,32,84,.38);text-align:center;
 }
 #ljkApp .lcard .logo{margin:0 auto 14px;width:58px;height:58px;border-radius:18px;background:var(--pri);color:#fff}
@@ -432,17 +443,20 @@
 #ljkApp .lcard p{color:var(--muted);font-size:13px;margin:4px 0 18px}
 #ljkApp .lcard form{text-align:left}
 #ljkApp .lcard .btn{width:100%;justify-content:center;height:44px;margin-top:6px}
-#ljkApp .hint{font-size:11.5px;color:#78350F;margin-top:16px;background:#FEF3C7;border:1px solid #FDE68A;border-radius:14px;padding:10px 12px;text-align:left;line-height:1.5}
+#ljkApp .hint{font-size:11.5px;color:#78350F;margin-top:16px;background:#FEF3C7;border:1px solid #FDE68A;border-radius:16px;padding:12px 14px;text-align:left;line-height:1.5}
+#ljkApp .qlogin{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#ljkApp .qlogin button{height:34px;border-radius:10px;background:#fff;border:1px solid #FCD34D;color:#92400E;font-weight:700;font-size:11.5px;transition:.15s}
+#ljkApp .qlogin button:hover{background:#FEF9C3;border-color:#F59E0B}
 
 /* Toast & Busy Spinner */
 #ljkApp .toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:var(--pri);color:#fff;padding:12px 22px;border-radius:99px;z-index:90;font-weight:600;font-size:13px;box-shadow:0 12px 32px rgba(10,32,84,.32);max-width:92vw;text-align:center}
 #ljkApp .toast.err{background:var(--rose)}
-#ljkApp .busy{position:absolute;inset:0;background:rgba(255,255,255,.84);backdrop-filter:blur(3px);z-index:80;display:grid;place-items:center;font-weight:700;color:var(--pri)}
+#ljkApp .busy{position:absolute;inset:0;background:rgba(255,255,255,.84);backdrop-filter:blur(4px);z-index:80;display:grid;place-items:center;font-weight:700;color:var(--pri)}
 #ljkApp .spin{width:38px;height:38px;border:4px solid #CFE0FF;border-top-color:var(--pri);border-radius:50%;animation:sp .8s linear infinite;margin:0 auto 10px}
 @keyframes sp{to{transform:rotate(360deg)}}
 
 /* Mobile Bottom Nav */
-#ljkApp .bnav{display:none;position:absolute;left:12px;right:12px;bottom:12px;height:64px;background:rgba(29,91,214,.96);backdrop-filter:blur(14px);border-radius:30px;box-shadow:0 14px 36px rgba(10,32,84,.4);z-index:30;align-items:center;justify-content:space-around;padding:0 8px}
+#ljkApp .bnav{display:none;position:absolute;left:12px;right:12px;bottom:12px;height:64px;background:rgba(29,91,214,.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:30px;box-shadow:0 14px 36px rgba(10,32,84,.4);z-index:30;align-items:center;justify-content:space-around;padding:0 8px}
 #ljkApp .bnav button{color:#D6E4FF;width:52px;height:48px;border-radius:24px;display:grid;place-items:center;font-size:9px}
 #ljkApp .bnav button.on{background:#fff;color:var(--pri)}
 #ljkApp .bnav button.cen{background:var(--amber);color:#3B2200;width:56px;height:56px;margin-top:-22px;box-shadow:0 8px 20px rgba(245,158,11,.5)}
@@ -471,6 +485,7 @@
   #ljkApp .hero h2{font-size:20px}
   #ljkApp .deco{display:none}
   #ljkApp .navs{flex-wrap:wrap;justify-content:center}
+  #ljkApp .preview-pill{display:none}
 }
 @media(max-width:520px){
   #ljkApp .g4{grid-template-columns:1fr;gap:14px}
@@ -484,18 +499,10 @@
 <div id="ljkApp"><div class="deco d1"></div><div class="deco d2"></div><div id="root"></div></div>
 
 <script type="module">
-/* ===================== KONFIGURASI APLIKASI ===================== */
-const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
-
-// PASTE FIREBASE CONFIG ANDA DI SINI
-const firebaseConfig = {
-  apiKey: "AIzaSyCJjeWJhi3KHBAox5CPfiT2_Zhexk3JzA8",
-  authDomain: "scan-ujian-otomatis.firebaseapp.com",
-  projectId: "scan-ujian-otomatis",
-  storageBucket: "scan-ujian-otomatis.firebasestorage.app",
-  messagingSenderId: "594842031099",
-  appId: "1:594842031099:web:b647308c598b5b1045315e"
-};
+/* ===================== KONFIGURASI APLIKASI (SUPABASE) ===================== */
+const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY agar mode preview & data dummy hilang dan terhubung 100% ke Supabase
+const SUPABASE_URL = "https://zlfwdosxoakabrathjwt.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_8lTkdbR3-QncSmPPJwVLMA_BsRRVQqb";
 
 /* ===================== UTILITAS DOM & HELPER ===================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -589,12 +596,13 @@ function setBusy(on, msg = 'Memproses…') {
 }
 function errMsg(e) {
   if (!e) return 'Terjadi kesalahan';
-  if (e.code === '23505' || /duplicate|unique/i.test(e.message || '')) return 'Data duplikat: NIS, username, nama kelas, atau kode QR sudah dipakai.';
-  if (e.code === 'permission-denied') return 'Akses ditolak oleh Firestore Security Rules. Pastikan Anda sudah login dengan hak akses yang sesuai.';
-  if (e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password' || e.code === 'auth/user-not-found') return 'Email atau password admin salah.';
-  if (e.code === 'auth/invalid-email') return 'Format email tidak valid.';
-  if (e.code === 'auth/too-many-requests') return 'Terlalu banyak percobaan login gagal. Coba lagi beberapa saat.';
-  return e.message || String(e);
+  const msg = String(e.message || e);
+  if (e.code === '23505' || /duplicate|unique/i.test(msg)) return 'Data duplikat: NIS, username, nama kelas, atau kode QR sudah dipakai.';
+  if (e.code === '23503' || /foreign key/i.test(msg)) return 'Data sedang digunakan oleh tabel lain dan tidak bisa dihapus.';
+  if (e.code === '42501' || /permission denied|row-level security/i.test(msg)) return 'Akses ditolak oleh RLS Supabase. Jalankan skrip SQL Policy yang disediakan.';
+  if (/Invalid login credentials/i.test(msg)) return 'Email atau password admin salah.';
+  if (/Email not confirmed/i.test(msg)) return 'Email admin belum dikonfirmasi di Supabase Auth.';
+  return msg;
 }
 async function guard(fn, busyMsg) {
   try {
@@ -663,10 +671,10 @@ const S = {
   data: { guru: [], kelas: [], siswa: [], jadwal: [], kunci: [], ljk: [], hasil: [], settings: {} }
 };
 
-let fb = null; // Modul & Instance Firebase SDK (hanya diisi jika IS_PREVIEW === false)
+let supabase = null; // Instance Supabase Client (aktif hanya saat IS_PREVIEW === false)
 
-/* ===================== LAPISAN DATA (In-Memory Preview vs Firebase Firestore) ===================== */
-const COL = {
+/* ===================== LAPISAN DATA (In-Memory Preview vs Supabase PostgreSQL) ===================== */
+const TBL = {
   guru: 'guru',
   kelas: 'kelas',
   siswa: 'siswa',
@@ -678,7 +686,7 @@ const COL = {
 };
 
 // Penyimpanan sementara khusus mode IS_PREVIEW = true
-const MEM = {
+const MEM = IS_PREVIEW ? {
   guru: [],
   kelas: [],
   siswa: [],
@@ -688,7 +696,7 @@ const MEM = {
   hasil_scan: [],
   school_settings: [],
   adminAuth: { email: 'admin@sekolah.id', password: 'admin123' }
-};
+} : null;
 
 function genKode() {
   const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -697,8 +705,9 @@ function genKode() {
   return 'LJK-' + [...b].map(x => al[x % al.length]).join('');
 }
 
-// Data dummy ringkas (maksimal 2 per koleksi krusial) khusus IS_PREVIEW = true
+// Data dummy ringkas (maksimal 2 baris per tabel) hanya aktif saat IS_PREVIEW = true
 function seedDummyPreview() {
+  if (!IS_PREVIEW || !MEM) return;
   const k1 = { id: uid(), nama: 'X IPA 1', keterangan: 'Kelas 10 IPA 1', created_at: new Date().toISOString() };
   const k2 = { id: uid(), nama: 'X IPA 2', keterangan: 'Kelas 10 IPA 2', created_at: new Date().toISOString() };
   MEM.kelas = [k1, k2];
@@ -764,95 +773,67 @@ function uniqueCheck(key, r, list) {
 }
 
 async function dbAll(key) {
-  const cName = COL[key];
+  const tName = TBL[key];
   if (IS_PREVIEW) {
-    let r = clone(MEM[cName]);
+    let r = clone(MEM[tName]);
     if (key === 'guru') r = r.map(({ password, ...x }) => x);
     return r;
   }
-  const snap = await fb.getDocs(fb.collection(fb.db, cName));
-  return snap.docs.map(d => {
-    const data = { id: d.id, ...d.data() };
-    if (key === 'guru') delete data.password;
-    return data;
-  });
+  // Jangan pernah mengambil kolom password guru saat memuat daftar ke UI
+  const cols = key === 'guru' ? 'id,nip,nama,username,aktif,created_at' : '*';
+  const { data, error } = await supabase.from(tName).select(cols);
+  if (error) throw error;
+  return data || [];
 }
 
 async function dbInsert(key, rows) {
-  const cName = COL[key];
+  const tName = TBL[key];
   const arr = Array.isArray(rows) ? rows : [rows];
   if (IS_PREVIEW) {
     const out = arr.map(r => ({ id: r.id || uid(), created_at: new Date().toISOString(), ...r }));
-    out.forEach(r => uniqueCheck(key, r, MEM[cName]));
-    MEM[cName].push(...out);
+    out.forEach(r => uniqueCheck(key, r, MEM[tName]));
+    MEM[tName].push(...out);
     return clone(out);
   }
-  arr.forEach(r => uniqueCheck(key, r, S.data[key] || []));
-  const out = [];
-  for (let i = 0; i < arr.length; i += 450) {
-    const chunk = arr.slice(i, i + 450);
-    const batch = fb.writeBatch(fb.db);
-    for (const r of chunk) {
-      const ref = r.id ? fb.doc(fb.db, cName, String(r.id)) : fb.doc(fb.collection(fb.db, cName));
-      const payload = { created_at: new Date().toISOString(), ...r };
-      delete payload.id;
-      batch.set(ref, payload);
-      out.push({ id: ref.id, ...payload });
-    }
-    await batch.commit();
-  }
-  return out;
+  const cleanRows = arr.map(r => {
+    const p = { ...r };
+    if (!p.id) delete p.id;
+    return p;
+  });
+  const cols = key === 'guru' ? 'id,nip,nama,username,aktif,created_at' : '*';
+  const { data, error } = await supabase.from(tName).insert(cleanRows).select(cols);
+  if (error) throw error;
+  return data || [];
 }
 
 async function dbUpdate(key, id, patch) {
-  const cName = COL[key];
+  const tName = TBL[key];
   if (IS_PREVIEW) {
-    const r = MEM[cName].find(x => x.id === id);
+    const r = MEM[tName].find(x => x.id === id);
     if (!r) throw new Error('Data tidak ditemukan');
-    uniqueCheck(key, { ...r, ...patch }, MEM[cName]);
+    uniqueCheck(key, { ...r, ...patch }, MEM[tName]);
     Object.assign(r, patch);
     return;
   }
-  const existing = (S.data[key] || []).find(x => x.id === id) || { id };
-  uniqueCheck(key, { ...existing, ...patch }, S.data[key] || []);
   const cleanPatch = { ...patch };
   delete cleanPatch.id;
-  await fb.updateDoc(fb.doc(fb.db, cName, String(id)), cleanPatch);
+  const { error } = await supabase.from(tName).update(cleanPatch).eq('id', id);
+  if (error) throw error;
 }
 
 async function dbDelete(key, id) {
-  const cName = COL[key];
+  const tName = TBL[key];
   if (IS_PREVIEW) {
-    MEM[cName] = MEM[cName].filter(x => x.id !== id);
+    MEM[tName] = MEM[tName].filter(x => x.id !== id);
     if (key === 'jadwal') ['kunci_jawaban', 'ljk_siswa', 'hasil_scan'].forEach(t => MEM[t] = MEM[t].filter(x => x.jadwal_id !== id));
     if (key === 'siswa') ['ljk_siswa', 'hasil_scan'].forEach(t => MEM[t] = MEM[t].filter(x => x.siswa_id !== id));
     if (key === 'guru') MEM.jadwal.forEach(j => { if (j.guru_id === id) j.guru_id = null; });
     if (key === 'ljk') MEM.hasil_scan = MEM.hasil_scan.filter(x => x.ljk_id !== id);
     return;
   }
-  const batch = fb.writeBatch(fb.db);
-  batch.delete(fb.doc(fb.db, cName, String(id)));
-
-  const delRelated = async (colName, field) => {
-    const q = fb.query(fb.collection(fb.db, colName), fb.where(field, '==', id));
-    const snap = await fb.getDocs(q);
-    snap.forEach(d => batch.delete(d.ref));
-  };
-  if (key === 'jadwal') {
-    await delRelated('kunci_jawaban', 'jadwal_id');
-    await delRelated('ljk_siswa', 'jadwal_id');
-    await delRelated('hasil_scan', 'jadwal_id');
-  } else if (key === 'siswa') {
-    await delRelated('ljk_siswa', 'siswa_id');
-    await delRelated('hasil_scan', 'siswa_id');
-  } else if (key === 'ljk') {
-    await delRelated('hasil_scan', 'ljk_id');
-  } else if (key === 'guru') {
-    const q = fb.query(fb.collection(fb.db, 'jadwal'), fb.where('guru_id', '==', id));
-    const snap = await fb.getDocs(q);
-    snap.forEach(d => batch.update(d.ref, { guru_id: null }));
-  }
-  await batch.commit();
+  // Relasi ON DELETE CASCADE & SET NULL sudah diatur di level PostgreSQL Supabase
+  const { error } = await supabase.from(tName).delete().eq('id', id);
+  if (error) throw error;
 }
 
 async function reload(keys) {
@@ -870,7 +851,7 @@ function decorate() {
 }
 const loadAll = () => reload(['settings', 'guru', 'kelas', 'siswa', 'jadwal', 'kunci', 'ljk', 'hasil']);
 
-/* ===================== AUTENTIKASI HYBRID (FIREBASE AUTH + FIRESTORE) ===================== */
+/* ===================== AUTENTIKASI HYBRID (SUPABASE AUTH + TABEL GURU) ===================== */
 async function loginAdmin(email, pass) {
   if (IS_PREVIEW) {
     if (email.trim().toLowerCase() === MEM.adminAuth.email && pass === MEM.adminAuth.password) {
@@ -879,27 +860,42 @@ async function loginAdmin(email, pass) {
     }
     throw new Error('Email atau password admin salah');
   }
-  const cred = await fb.signInWithEmailAndPassword(fb.auth, email.trim(), pass);
-  const u = cred.user;
-  const adminRef = fb.doc(fb.db, 'admin_users', u.uid);
-  const adminSnap = await fb.getDoc(adminRef);
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password: pass
+  });
+  if (error) throw error;
+  const u = data.user;
 
-  if (!adminSnap.exists()) {
-    const allAdmins = await fb.getDocs(fb.collection(fb.db, 'admin_users'));
-    if (allAdmins.empty) {
-      await fb.setDoc(adminRef, {
-        nama: u.displayName || 'Administrator',
-        email: u.email,
-        created_at: new Date().toISOString()
-      });
-      S.user = { role: 'admin', id: u.uid, nama: u.displayName || 'Administrator', email: u.email };
+  // Cek apakah sudah terdaftar di tabel admin_users
+  const { data: adminRow, error: admErr } = await supabase
+    .from('admin_users')
+    .select('*')
+    .eq('id', u.id)
+    .maybeSingle();
+  if (admErr) throw admErr;
+
+  if (!adminRow) {
+    // Jika tabel admin_users masih kosong, otomatis jadikan akun Auth pertama ini sebagai Admin
+    const { count, error: cntErr } = await supabase
+      .from('admin_users')
+      .select('id', { count: 'exact', head: true });
+    if (cntErr) throw cntErr;
+
+    if ((count || 0) === 0) {
+      const nama = u.user_metadata?.nama || 'Administrator';
+      const { error: insErr } = await supabase
+        .from('admin_users')
+        .insert({ id: u.id, nama, email: u.email });
+      if (insErr) throw insErr;
+      S.user = { role: 'admin', id: u.id, nama, email: u.email };
       return;
     }
-    await fb.signOut(fb.auth);
+    await supabase.auth.signOut();
     throw new Error('Akun email ini tidak terdaftar sebagai Admin aplikasi.');
   }
-  const ad = adminSnap.data();
-  S.user = { role: 'admin', id: u.uid, nama: ad.nama || 'Administrator', email: u.email };
+
+  S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
 }
 
 async function loginGuru(username, pass) {
@@ -910,39 +906,46 @@ async function loginGuru(username, pass) {
     S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip, username: g.username };
     return;
   }
-  const q = fb.query(fb.collection(fb.db, 'guru'), fb.where('username', '==', uname));
-  const snap = await fb.getDocs(q);
-  if (snap.empty) throw new Error('Username atau password guru salah');
-  const docSnap = snap.docs[0];
-  const g = docSnap.data();
-  if (g.password !== pass) throw new Error('Username atau password guru salah');
-  if (g.aktif === false) throw new Error('Akun guru ini sedang dinonaktifkan oleh Admin.');
-  S.user = { role: 'guru', id: docSnap.id, nama: g.nama, nip: g.nip || '', username: g.username };
+  // Validasi langsung ke tabel guru di database Supabase (bukan Supabase Auth)
+  const { data: g, error } = await supabase
+    .from('guru')
+    .select('id, nip, nama, username, password, aktif')
+    .eq('username', uname)
+    .maybeSingle();
+  if (error) throw error;
+  if (!g || g.password !== pass) {
+    throw new Error('Username atau password guru salah');
+  }
+  if (g.aktif === false) {
+    throw new Error('Akun guru ini sedang dinonaktifkan oleh Admin.');
+  }
+  S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
 }
 
 async function restoreAdminSession() {
-  if (IS_PREVIEW) return;
-  return new Promise(resolve => {
-    const unsub = fb.onAuthStateChanged(fb.auth, async u => {
-      unsub();
-      if (!u) return resolve();
-      try {
-        const adminSnap = await fb.getDoc(fb.doc(fb.db, 'admin_users', u.uid));
-        if (adminSnap.exists()) {
-          const ad = adminSnap.data();
-          S.user = { role: 'admin', id: u.uid, nama: ad.nama || 'Administrator', email: u.email };
-        }
-      } catch (e) { console.warn('Restore auth error:', e); }
-      resolve();
-    });
-  });
+  if (IS_PREVIEW || !supabase) return;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user) return;
+    const u = session.user;
+    const { data: adminRow } = await supabase
+      .from('admin_users')
+      .select('id, nama, email')
+      .eq('id', u.id)
+      .maybeSingle();
+    if (adminRow) {
+      S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
+    }
+  } catch (e) {
+    console.warn('Restore session error:', e);
+  }
 }
 
 async function logout() {
   stopCam();
   S.scanR = null;
-  if (!IS_PREVIEW && fb?.auth) {
-    try { await fb.signOut(fb.auth); } catch (e) {}
+  if (!IS_PREVIEW && supabase) {
+    try { await supabase.auth.signOut(); } catch (e) {}
   }
   S.user = null;
   S.page = 'dashboard';
@@ -1085,7 +1088,6 @@ function pgDashboard() {
   const kelasPakai = d.kelas.length ? Math.round(d.kelas.filter(k => d.siswa.some(x => x.kelas_id === k.id)).length / d.kelas.length * 100) : 0;
   const scanPct = ljk.length ? Math.round(hs.length / ljk.length * 100) : 0;
 
-  // Kartu pertama beraksen Royal Cobalt Blue solid (menyerupai kartu folder aktif pada referensi visual)
   const cards = [
     { t: 'DATA GURU', v: d.guru.length, s: 'guru terdaftar', p: aktif(d.guru), pl: 'aktif', pri: true, c: '#FFFFFF', bg: 'rgba(255,255,255,.18)', i: 'user-cog', go: isAdmin() ? 'guru' : 'dashboard' },
     { t: 'DATA SISWA', v: d.siswa.length, s: 'siswa aktif/total', p: aktif(d.siswa), pl: 'aktif', pri: false, c: '#1D5BD6', bg: '#EBF2FF', i: 'users', go: 'siswa' },
@@ -1854,7 +1856,7 @@ function pgPengaturan() {
     <label class="f full"><span>Link logo sekolah (URL gambar)</span><input class="inp" type="url" name="logo" value="${esc(s.logo)}" placeholder="https://contoh.com/logo.png"><small style="display:block;color:var(--muted);margin:5px 0 0 6px">Tempel link langsung ke gambar (.png/.jpg). Kosongkan jika tidak memakai logo.</small></label></div>
     <div style="display:flex;align-items:center;gap:14px">${s.logo ? `<img src="${esc(s.logo)}" alt="logo" onerror="this.style.display='none'" style="height:56px;border-radius:12px;border:1px solid var(--line)">` : '<small style="color:var(--muted)">Belum ada logo</small>'}<span style="flex:1"></span><button class="btn">${ic('save', 16)}Simpan</button></div></form>
     <div style="display:grid;gap:20px;align-content:start">
-    <div class="card"><h3>Status Aplikasi</h3><p style="font-size:13px">Mode: <span class="bdg ${IS_PREVIEW ? 'a' : 'g'}">${IS_PREVIEW ? 'PREVIEW (data dummy sementara)' : 'Terhubung Firebase Firestore'}</span></p><p style="font-size:12px;color:var(--muted);margin-top:8px">Pengguna: ${esc(S.user.nama)} (${S.user.role}).</p></div></div></div>`;
+    <div class="card"><h3>Status Aplikasi</h3><p style="font-size:13px">Mode: <span class="bdg ${IS_PREVIEW ? 'a' : 'g'}">${IS_PREVIEW ? 'PREVIEW (data dummy sementara)' : 'Terhubung Supabase PostgreSQL'}</span></p><p style="font-size:12px;color:var(--muted);margin-top:8px">Pengguna: ${esc(S.user.nama)} (${S.user.role}).</p></div></div></div>`;
 }
 
 /* ---------- Notifikasi ---------- */
@@ -1884,7 +1886,7 @@ function loginView() {
   <div class="tabs2"><button class="${r === 'guru' ? 'on' : ''}" data-act="lrole" data-r="guru">Guru</button><button class="${r === 'admin' ? 'on' : ''}" data-act="lrole" data-r="admin">Admin</button></div>
   <form data-form="login"><label class="f"><span>${r === 'guru' ? 'Username guru' : 'Email admin'}</span><input class="inp" name="u" required autocomplete="username" ${r === 'admin' ? 'type="email"' : ''}></label><label class="f"><span>Password</span><input class="inp" name="p" type="password" required autocomplete="current-password"></label><button class="btn">Masuk</button></form>
   ${S.setupError ? `<div class="hint" style="background:#FFE4E6;border-color:#FECDD3;color:#9F1239">${esc(S.setupError)}</div>` : ''}
-  ${IS_PREVIEW ? `<div class="hint"><b>Mode Preview</b> — data dummy sementara.<br>Guru: <code>guru</code> / <code>guru123</code><br>Admin: <code>admin@sekolah.id</code> / <code>admin123</code></div>` : ''}</div></div>`;
+  ${IS_PREVIEW ? `<div class="hint"><b>Mode Preview Aktif</b> — menggunakan data dummy lokal.<br>Guru: <code>guru</code> / <code>guru123</code> • Admin: <code>admin@sekolah.id</code> / <code>admin123</code><div class="qlogin"><button type="button" data-act="qlogin" data-r="guru">Quick Login Guru</button><button type="button" data-act="qlogin" data-r="admin">Quick Login Admin</button></div></div>` : ''}</div></div>`;
 }
 
 function shellView() {
@@ -1914,7 +1916,7 @@ function shellView() {
 
       <div class="side-storage">
         <div class="st-hd"><span>PROGRES PEMINDAIAN</span><span>${pct}%</span></div>
-        <div class="st-row">${ic('cloud', 15)}<span>${IS_PREVIEW ? 'Mode Preview' : 'Cloud Firestore'}</span></div>
+        <div class="st-row">${ic('cloud', 15)}<span>${IS_PREVIEW ? 'Mode Preview' : 'Supabase Cloud'}</span></div>
         <div class="st-bar"><i style="width:${pct}%"></i></div>
         <small>${totHasil} dari ${totLjk} LJK telah discan</small>
         <button class="st-link" data-act="go" data-p="rekap">Lihat Rekap Nilai ${ic('arrow-up-right', 13)}</button>
@@ -1928,6 +1930,7 @@ function shellView() {
         <div class="top-title">
           <span>${esc(activeMenu.label)}</span>
           <span class="top-badge">${ic(activeMenu.icon, 16)}</span>
+          ${IS_PREVIEW ? `<span class="preview-pill">Mode Preview Aktif</span>` : ''}
         </div>
         <div class="search">${ic('search', 17).replace('<svg ', '<svg class="s" ')}<input id="gSearch" placeholder="Cari data / menu…" value="${esc(S.q)}" autocomplete="off"></div>
         <div class="tr">
@@ -1998,6 +2001,16 @@ const ACT = {
   more: () => openModal(`<div class="mh"><h3 style="margin:0">Menu Lainnya</h3><button class="btn sm ghost ico-b" data-act="closeModal">${ic('x', 16)}</button></div><div class="more">${myMenu().filter(x => !['dashboard', 'jadwal', 'scan', 'rekap'].includes(x.id)).map(x => `<button data-act="go" data-p="${x.id}">${ic(x.icon, 20)}${x.label}</button>`).join('')}<button data-act="notif">${ic('bell', 20)}Pemberitahuan</button><button data-act="logout" style="color:#BE123C">${ic('log-out', 20)}Keluar</button></div>`),
   notif: () => { S.ui.menu = false; notif(); },
   lrole: d => { S.ui.lrole = d.r; render(); },
+  qlogin: async d => {
+    if (!IS_PREVIEW) return;
+    const ok = await guard(async () => {
+      if (d.r === 'admin') await loginAdmin(MEM.adminAuth.email, MEM.adminAuth.password);
+      else await loginGuru('guru', 'guru123');
+      await loadAll();
+      return true;
+    }, 'Masuk Mode Preview…');
+    if (ok) { S.page = 'dashboard'; render(); }
+  },
   pg: d => { S.ui.pg[d.k] = +d.p; renderView(); },
   guruForm: d => guruForm(d.id),
   siswaForm: d => siswaForm(d.id),
@@ -2442,7 +2455,7 @@ function setupPWA() {
     document.documentElement.style.overflow = 'hidden';
     if (document.body) document.body.style.overflow = 'hidden';
     if ('serviceWorker' in navigator) {
-      const sw = `const C='ljk-firebase-v1';self.addEventListener('install',e=>{self.skipWaiting()});self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.hostname.includes('googleapis.com')||u.hostname.includes('firebase'))return;e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c)).catch(()=>{});return r}).catch(()=>caches.match(e.request)))});`;
+      const sw = `const C='ljk-supabase-v1';self.addEventListener('install',e=>{self.skipWaiting()});self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.hostname.includes('supabase.co')||u.hostname.includes('supabase.in'))return;e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(C).then(x=>x.put(e.request,c)).catch(()=>{});return r}).catch(()=>caches.match(e.request)))});`;
       const url = URL.createObjectURL(new Blob([sw], { type: 'text/javascript' }));
       navigator.serviceWorker.register(url).catch(() => {});
     }
@@ -2458,23 +2471,12 @@ async function init() {
   if (IS_PREVIEW) {
     seedDummyPreview();
   } else {
-    if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes('API_KEY_ANDA')) {
-      S.setupError = 'Isi firebaseConfig di bagian atas kode, atau ubah IS_PREVIEW = true untuk uji coba.';
+    if (!SUPABASE_URL || SUPABASE_URL.includes('URL_SUPABASE_ANDA') || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes('ANON_KEY_ANDA')) {
+      S.setupError = 'Isi SUPABASE_URL dan SUPABASE_ANON_KEY di bagian atas kode, atau ubah IS_PREVIEW = true untuk uji coba.';
     } else {
       try {
-        const [{ initializeApp }, authMod, fsMod] = await Promise.all([
-          import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
-          import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
-          import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')
-        ]);
-        const app = initializeApp(firebaseConfig);
-        fb = {
-          app,
-          auth: authMod.getAuth(app),
-          db: fsMod.getFirestore(app),
-          ...authMod,
-          ...fsMod
-        };
+        const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+        supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         await restoreAdminSession();
         if (S.user) {
           await loadAll();
@@ -2482,7 +2484,7 @@ async function init() {
       } catch (e) {
         console.error(e);
         S.user = null;
-        S.setupError = 'Gagal terhubung ke Firebase: ' + errMsg(e);
+        S.setupError = 'Gagal terhubung ke Supabase: ' + errMsg(e);
       }
     }
   }
