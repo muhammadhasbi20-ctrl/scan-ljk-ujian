@@ -1269,7 +1269,7 @@ function jadwalForm(id) {
   };
   openModal(`<h3>${id ? 'Ubah' : 'Buat'} Jadwal Ujian</h3><form data-form="jadwal"><input type="hidden" name="id" value="${id || ''}"><div class="fg">
     <label class="f full"><span>Nama ujian *</span><input class="inp" name="nama_ujian" required value="${esc(j.nama_ujian)}" placeholder="mis. UH Matematika Bab 3"></label>
-    <label class="f"><span>Jenis</span><select class="inp" name="jenis">${['UH', 'ASAS', 'ASAT', 'Tryout', 'Lainnya'].map(x => `<option ${x === j.jenis ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label class="f"><span>Jenis</span><select class="inp" name="jenis">${['UH', 'SAS', 'SAT', 'Tryout', 'Lainnya'].map(x => `<option ${x === j.jenis ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label class="f"><span>KKM *</span><input class="inp" type="number" min="0" max="100" name="kkm" required value="${j.kkm ?? D().settings.kkm_default ?? 75}"></label>
     ${isAdmin() ? `<label class="f"><span>Guru pengampu *</span><select class="inp" name="guru_id" required><option value="">Pilih guru</option>${D().guru.map(g => `<option value="${g.id}" ${g.id === j.guru_id ? 'selected' : ''}>${esc(g.nama)}</option>`).join('')}</select></label>` : `<input type="hidden" name="guru_id" value="${S.user.id}">`}
     <label class="f"><span>Kelas *</span><select class="inp" name="kelas_id" required><option value="">Pilih kelas</option>${kelasSorted().map(k => `<option value="${k.id}" ${k.id === j.kelas_id ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>${D().kelas.length ? '' : '<small style="color:#BE123C;margin-left:6px">Belum ada kelas. Tambahkan di menu Kelas.</small>'}</label>
