@@ -1,6 +1,6 @@
 <!-- ============================================================
-  SCAN LJK UJIAN — Aplikasi Satu File (HTML + CSS + JS)
-  Backend: Supabase (Auth + PostgreSQL) | PWA 1 File | Siap Blogger
+  SCAN LJK UJIAN — Aplikasi Satu File (HTML + CSS + JS + PWA)
+  Backend: Supabase (Auth + PostgreSQL) | Siap Widget Blogger
   UI/UX: Clean Corporate SaaS Royal Cobalt Blue & Glassmorphism
   Fitur Lengkap: PG + Isian Singkat + Uraian + Cetak A4 Presisi
   ============================================================ -->
@@ -145,6 +145,7 @@
   border-radius:18px;
   background:rgba(255,255,255,.12);
   backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
   border:1px solid rgba(255,255,255,.18);
   color:#fff;
 }
@@ -529,6 +530,42 @@
 const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY agar mode preview & data dummy hilang dan terhubung 100% ke Supabase
 const SUPABASE_URL = "https://zlfwdosxoakabrathjwt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_8lTkdbR3-QncSmPPJwVLMA_BsRRVQqb";
+
+/* ===================== REGISTRASI PWA SERVICE WORKER (1 FILE) ===================== */
+function registerDynamicPWA() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const swCode = `
+      const CACHE_NAME = 'scan-ljk-v1';
+      self.addEventListener('install', (e) => {
+        self.skipWaiting();
+      });
+      self.addEventListener('activate', (e) => {
+        e.waitUntil(clients.claim());
+      });
+      self.addEventListener('fetch', (e) => {
+        if (e.request.method !== 'GET') return;
+        const url = new URL(e.request.url);
+        if (url.hostname.includes('supabase.co')) return;
+        e.respondWith(
+          fetch(e.request).then((res) => {
+            if (res && res.status === 200 && (url.origin === location.origin || url.hostname.includes('jsdelivr') || url.hostname.includes('cloudflare') || url.hostname.includes('googleapis'))) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
+            }
+            return res;
+          }).catch(() => caches.match(e.request))
+        );
+      });
+    `;
+    const blob = new Blob([swCode], { type: 'application/javascript' });
+    const swUrl = URL.createObjectURL(blob);
+    navigator.serviceWorker.register(swUrl).catch(() => {});
+  } catch (e) {
+    // Abaikan jika lingkungan iframe memblokir Blob SW
+  }
+}
+registerDynamicPWA();
 
 /* ===================== UTILITAS DOM & HELPER ===================== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1149,7 +1186,7 @@ async function ljkSVG(l) {
     for (let jj = 0; jj < k; jj++) g += `<circle cx="${bx(q, jj).toFixed(2)}" cy="${by(q).toFixed(2)}" r="${G.r}" fill="none" stroke="#000" stroke-width="0.3"/>`;
   }
 
-  // Hitung posisi Y baris terbawah PG secara dinamis (untuk 10 soal = 1 baris: y = 122 + 9*9 = 203mm)
+  // Hitung posisi Y baris terbawah PG secara dinamis
   const maxRowIdx = n > 0 ? Math.min(G.per - 1, n - 1) : 0;
   const lastPgBottomY = n > 0 ? (by(maxRowIdx) + G.r) : 104;
   let curY = Number((lastPgBottomY + 8).toFixed(1));
@@ -1198,7 +1235,7 @@ async function ljkSVG(l) {
     curY = Number((curY + boxUH + 5).toFixed(1));
   }
 
-  // Blok Tanda Tangan Siswa & Pengawas (selalu terjaga jarak aman dari blok jawaban)
+  // Blok Tanda Tangan Siswa & Pengawas
   const finalSigY = Math.min(266, Math.max(sigY, curY + 8));
   g += `<line x1="24" y1="${finalSigY}" x2="82" y2="${finalSigY}" stroke="#000" stroke-width="0.32"/>`;
   g += `<line x1="128" y1="${finalSigY}" x2="186" y2="${finalSigY}" stroke="#000" stroke-width="0.32"/>`;
@@ -1250,7 +1287,6 @@ function printHTML(title, body, css = '') {
     w.document.close();
     return;
   }
-  // Fallback iframe tersembunyi jika popup diblokir browser
   $('#printFrame')?.remove();
   const ifr = document.createElement('iframe');
   ifr.id = 'printFrame';
@@ -1469,7 +1505,7 @@ function jadwalForm(id) {
   };
   openModal(`<h3>${id ? 'Ubah' : 'Buat'} Jadwal Ujian</h3><form data-form="jadwal"><input type="hidden" name="id" value="${id || ''}"><div class="fg">
     <label class="f full"><span>Nama ujian *</span><input class="inp" name="nama_ujian" required value="${esc(j.nama_ujian)}" placeholder="mis. UH Matematika Bab 3"></label>
-    <label class="f"><span>Jenis</span><select class="inp" name="jenis">${['UH', 'UTS', 'UAS', 'Tryout', 'Lainnya'].map(x => `<option ${x === j.jenis ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    <label class="f"><span>Jenis</span><select class="inp" name="jenis">${['UH', 'SAS', 'SAT', 'Tryout', 'Lainnya'].map(x => `<option ${x === j.jenis ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label class="f"><span>KKM *</span><input class="inp" type="number" min="0" max="100" name="kkm" required value="${j.kkm ?? D().settings.kkm_default ?? 75}"></label>
     ${isAdmin() ? `<label class="f"><span>Guru pengampu *</span><select class="inp" name="guru_id" required><option value="">Pilih guru</option>${D().guru.map(g => `<option value="${g.id}" ${g.id === j.guru_id ? 'selected' : ''}>${esc(g.nama)}</option>`).join('')}</select></label>` : `<input type="hidden" name="guru_id" value="${S.user.id}">`}
     <label class="f"><span>Kelas *</span><select class="inp" name="kelas_id" required><option value="">Pilih kelas</option>${kelasSorted().map(k => `<option value="${k.id}" ${k.id === j.kelas_id ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>${D().kelas.length ? '' : '<small style="color:#BE123C;margin-left:6px">Belum ada kelas. Tambahkan di menu Kelas.</small>'}</label>
@@ -2605,323 +2641,382 @@ const ACT = {
     const ok = await guard(async () => { await dbInsert('ljk', rows); await reload(['ljk']); return true; }, 'Membuat LJK…');
     if (ok) { toast(`${rows.length} LJK dibuat`); render(); jdRender(); }
   },
-  jdPrintAll: () => printLJK(ljkOf(S.ui.jd.id).sort((a, b) => a.nomor_ljk - b.nomor_ljk)),
-  jdPrint: d => printLJK([D().ljk.find(l => l.id === d.id)]),
   jdDelLjk: async d => {
-    if (!(await confirmBox('Hapus LJK siswa ini beserta nilainya?'))) return;
-    const ok = await guard(async () => { await dbDelete('ljk', d.id); await reload(['ljk', 'hasil']); return true; });
+    if (!(await confirmBox('Hapus LJK siswa ini?'))) return;
+    const ok = await guard(async () => { await dbDelete('ljk', d.id); await reload(['ljk', 'hasil']); return true; }, 'Menghapus…');
     if (ok) { render(); jdRender(); }
   },
-  scanMode: d => { stopCam(); S.ui.scanMode = d.m; renderView(); if (d.m === 'cam') startCam(); },
+  jdPrint: d => printLJK(D().ljk.filter(x => x.id === d.id)),
+  jdPrintAll: () => printLJK(ljkOf(S.ui.jd.id).sort((a, b) => a.nomor_ljk - b.nomor_ljk)),
+  scanMode: d => { stopCam(); S.ui.scanMode = d.m; renderView(); },
   camStart: () => startCam(),
   camSnap: () => snap(),
+  autoToggle: () => {
+    S.ui.autoCap = !S.ui.autoCap;
+    const b = $('#autoBtn');
+    if (b) b.textContent = S.ui.autoCap ? 'Auto-ambil: ON' : 'Auto-ambil: OFF';
+  },
   simScan: () => simulateScan(),
-  scanCancel: () => { S.scanR = null; LIVE.cool = Date.now() + 1500; LIVE.stable = 0; renderResult(); },
-  autoToggle: () => { S.ui.autoCap = !S.ui.autoCap; const b = $('#autoBtn'); if (b) b.textContent = S.ui.autoCap ? 'Auto-ambil: ON' : 'Auto-ambil: OFF'; },
+  scanCancel: () => { S.scanR = null; LIVE.cool = Date.now() + 1800; LIVE.stable = 0; renderResult(); },
   scanSave: () => saveResult(),
-  rkMode: d => { S.ui.rekap.mode = d.m; S.ui.pg = {}; renderView(); },
+  rkMode: d => { S.ui.rekap.mode = d.m; S.ui.rekap.kelas = ''; renderView(); },
   rkDetail: d => rkDetail(d.id),
   rkXlsx: () => rkExport('xlsx'),
-  rkPrint: () => rkExport('print')
+  rkPrint: () => rkExport('pdf')
 };
 
-const BIND = {
-  dashJ: v => { S.ui.dashJ = v; renderView(); },
-  kelasF: v => { S.ui.kelasF = v; S.ui.pg.siswa = 1; renderView(); },
-  jdPola: v => { S.ui.jd.pola = v; },
-  jdIsianText: (v, el) => {
-    const jd = S.ui.jd;
-    if (jd?.draftIsian?.[jd.paket]?.[+el.dataset.i]) jd.draftIsian[jd.paket][+el.dataset.i].teks = v;
-  },
-  jdIsianSkor: (v, el) => {
-    const jd = S.ui.jd;
-    if (jd?.draftIsian?.[jd.paket]?.[+el.dataset.i]) jd.draftIsian[jd.paket][+el.dataset.i].skor = Math.max(0, Number(v || 0));
-  },
-  jdUraianText: (v, el) => {
-    const jd = S.ui.jd;
-    if (jd?.draftUraian?.[jd.paket]?.[+el.dataset.i]) jd.draftUraian[jd.paket][+el.dataset.i].teks = v;
-  },
-  jdUraianSkor: (v, el) => {
-    const jd = S.ui.jd;
-    if (jd?.draftUraian?.[jd.paket]?.[+el.dataset.i]) jd.draftUraian[jd.paket][+el.dataset.i].skor = Math.max(0, Number(v || 0));
-  },
-  ljkPaket: async (v, el) => {
-    await guard(async () => { await dbUpdate('ljk', el.dataset.id, { paket: v }); await reload(['ljk']); });
-  },
-  scanJ: v => { S.ui.scanJ = v; S.scanR = null; renderView(); },
-  scanFile: (v, el) => { handleFile(el.files[0]); el.value = ''; },
-  scanLjk: v => {
-    const l = D().ljk.find(x => x.id === v) || null;
-    S.scanR.ljk = l;
-    S.scanR.key = l ? kunciOf(scanJ().id, l.paket) : null;
-    S.scanR.isianKey = l ? kunciIsianOf(scanJ().id, l.paket) : [];
-    S.scanR.uraianKey = l ? kunciUraianOf(scanJ().id, l.paket) : [];
-    S.scanR.warn = S.scanR.warn.filter(w => !/QR|LJK/.test(w));
-    renderResult();
-  },
-  ans: (v, el) => { S.scanR.answers[+el.dataset.q] = v; refreshResult(); },
-  scanIsian: (v, el) => {
-    const idx = +el.dataset.i;
-    const j = scanJ();
-    const maxS = Number(S.scanR.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
-    S.scanR.isianScores[idx] = Math.max(0, Math.min(maxS, Number(v || 0)));
-    refreshResult();
-  },
-  scanUraian: (v, el) => {
-    const idx = +el.dataset.i;
-    const j = scanJ();
-    const maxS = Number(S.scanR.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
-    S.scanR.uraianScores[idx] = Math.max(0, Math.min(maxS, Number(v || 0)));
-    refreshResult();
-  },
-  rkJ: v => { S.ui.rekap.j = v; S.ui.rekap.kelas = ''; S.ui.pg.rekap = 1; renderView(); },
-  rkKelas: v => { S.ui.rekap.kelas = v; S.ui.rekap.siswa = ''; S.ui.pg.rekap = 1; renderView(); },
-  rkSiswa: v => { S.ui.rekap.siswa = v; renderView(); },
-  excel: async (v, el) => {
-    const f = el.files[0], t = el.dataset.t;
-    el.value = '';
-    if (!f) return;
-    await guard(async () => {
-      await loadScript(LIBS.xlsx);
-      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-      const norm = o => Object.fromEntries(Object.entries(o).map(([k, val]) => [k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''), val]));
-      const rows = raw.map(norm);
-      if (!rows.length) throw new Error('File Excel kosong');
-      const reqCols = t === 'guru' ? ['nama', 'username', 'password'] : t === 'jadwal' ? ['nama_ujian', 'kelas'] : ['nis', 'nama', 'kelas'];
-      const miss = reqCols.filter(c => !(c in rows[0]));
-      if (miss.length) throw new Error('Kolom wajib belum ada: ' + miss.join(', ') + '. Unduh Template Excel terlebih dahulu.');
-      const clsByName = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      const ensureKelas = async nm => {
-        const key = String(nm || '').trim();
-        if (!key) return null;
-        let id = clsByName.get(key.toLowerCase());
-        if (!id) { const [ins] = await dbInsert('kelas', [{ nama: key, keterangan: '' }]); id = ins.id; clsByName.set(key.toLowerCase(), id); }
-        return id;
-      };
-      let n = 0;
-      if (t === 'guru') {
-        const ex = new Set(D().guru.map(x => x.username.toLowerCase())), ins = [];
-        for (const r of rows) {
-          const nm = String(r.nama || '').trim(), u = String(r.username || '').trim(), p = String(r.password || '').trim();
-          if (!nm || !u || !p || ex.has(u.toLowerCase())) continue;
-          ex.add(u.toLowerCase());
-          ins.push({ nip: String(r.nip || '').trim(), nama: nm, username: u, password: p, aktif: true });
-        }
-        if (ins.length) await dbInsert('guru', ins);
-        n = ins.length;
-      } else if (t === 'jadwal') {
-        const jenisOk = ['UH', 'UTS', 'UAS', 'Tryout', 'Lainnya'];
-        const guruMap = new Map(D().guru.flatMap(g => [[g.username.toLowerCase(), g.id], [g.nama.toLowerCase(), g.id]]));
-        const ins = [];
-        const pDate = v => {
-          if (typeof v === 'number' && v > 20000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
-          const s = String(v || '').trim();
-          return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : todayISO();
-        };
-        const pTime = (v, def) => {
-          if (typeof v === 'number' && v >= 0 && v < 1) { const m = Math.round(v * 1440); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
-          const s = String(v || '').trim().slice(0, 5);
-          return /^\d{2}:\d{2}$/.test(s) ? s : def;
-        };
-        for (const r of rows) {
-          const nama = String(r.nama_ujian || r.nama || '').trim();
-          const kid = await ensureKelas(r.kelas);
-          if (!nama || !kid) continue;
-          const jRaw = String(r.jenis || 'UH').trim();
-          const jenis = jenisOk.find(x => x.toLowerCase() === jRaw.toLowerCase()) || 'UH';
-          const gk = String(r.guru || r.username_guru || '').trim().toLowerCase();
-          const gid = isAdmin() ? (guruMap.get(gk) || D().guru[0]?.id || null) : S.user.id;
-          const opsi = +r.jumlah_opsi === 4 ? 4 : 5;
-          const soal = Math.min(50, Math.max(0, +r.jumlah_soal >= 0 && r.jumlah_soal !== '' ? +r.jumlah_soal : 40));
-          const isian = Math.min(20, Math.max(0, +r.jumlah_isian || 0));
-          const uraian = Math.min(20, Math.max(0, +r.jumlah_uraian || 0));
-          ins.push({
-            nama_ujian: nama, jenis, kelas_id: kid, guru_id: gid,
-            kkm: r.kkm !== '' ? Math.min(100, Math.max(0, +r.kkm)) : (D().settings.kkm_default ?? 75),
-            tanggal: pDate(r.tanggal), jam_mulai: pTime(r.jam_mulai, '07:30'), jam_selesai: pTime(r.jam_selesai, '09:00'),
-            jumlah_soal: soal, jumlah_opsi: opsi,
-            skor_benar: r.skor_benar !== '' ? +r.skor_benar : 1,
-            skor_salah: r.skor_salah !== '' ? +r.skor_salah : 0,
-            skor_kosong: r.skor_kosong !== '' ? +r.skor_kosong : 0,
-            jumlah_isian: isian,
-            skor_isian: r.skor_isian !== '' ? +r.skor_isian : 2,
-            jumlah_uraian: uraian,
-            skor_uraian: r.skor_uraian !== '' ? +r.skor_uraian : 5,
-            status: String(r.status || '').trim().toLowerCase() === 'selesai' ? 'selesai' : 'aktif'
-          });
-        }
-        if (ins.length) await dbInsert('jadwal', ins);
-        n = ins.length;
-      } else {
-        const ex = new Set(D().siswa.map(x => x.nis.toLowerCase())), ins = [];
-        for (const r of rows) {
-          const nis = String(r.nis || '').trim(), nm = String(r.nama || '').trim(), kid = await ensureKelas(r.kelas);
-          if (!nis || !nm || !kid || ex.has(nis.toLowerCase())) continue;
-          ex.add(nis.toLowerCase());
-          const jk = String(r.jk || r.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L';
-          ins.push({ nis, nisn: String(r.nisn || '').trim(), nama: nm, kelas_id: kid, jenis_kelamin: jk, aktif: true });
-        }
-        if (ins.length) await dbInsert('siswa', ins);
-        n = ins.length;
-      }
-      await reload(['guru', 'kelas', 'siswa', 'jadwal']);
-      toast(`${n} baris baru diimpor (duplikat dilewati)`);
-      renderView();
-    }, 'Mengimpor Excel…');
-  }
-};
-
-$('#ljkApp').addEventListener('click', async e => {
-  if (!e.target.closest('.tr')) S.ui.menu = false;
-  const b = e.target.closest('[data-act]');
-  if (!b) return;
-  const fn = ACT[b.dataset.act];
-  if (fn) await fn(b.dataset, b);
-});
-$('#ljkApp').addEventListener('change', async e => {
-  const b = e.target.closest('[data-bind]');
-  if (!b) return;
-  const fn = BIND[b.dataset.bind];
-  if (fn) await fn(b.value, b);
-});
-$('#ljkApp').addEventListener('input', e => {
-  if (e.target.id === 'gSearch') {
-    S.q = e.target.value;
-    S.ui.pg = {};
-    renderView();
-    const g = $('#gSearch');
-    g?.focus();
-    g?.setSelectionRange(S.q.length, S.q.length);
-  }
-  const b = e.target.closest('[data-bind]');
-  if (b && ['jdIsianText', 'jdIsianSkor', 'jdUraianText', 'jdUraianSkor'].includes(b.dataset.bind)) {
-    BIND[b.dataset.bind](b.value, b);
-  }
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-
-$('#ljkApp').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target, kind = f.dataset.form, fd = Object.fromEntries(new FormData(f).entries());
+/* ---------- Form Submissions ---------- */
+async function onSubmit(form) {
+  const f = Object.fromEntries(new FormData(form));
+  const kind = form.dataset.form;
   if (kind === 'login') {
     const ok = await guard(async () => {
-      if (S.ui.lrole === 'admin') await loginAdmin(fd.u.trim(), fd.p);
-      else await loginGuru(fd.u.trim(), fd.p);
+      if (S.ui.lrole === 'admin') await loginAdmin(f.u, f.p);
+      else await loginGuru(f.u, f.p);
       await loadAll();
       return true;
-    }, 'Memeriksa akun…');
+    }, 'Masuk…');
     if (ok) { S.page = 'dashboard'; render(); }
     return;
   }
   if (kind === 'guru') {
-    const row = { nip: fd.nip.trim(), nama: fd.nama.trim(), username: fd.username.trim(), aktif: fd.aktif === '1' };
-    if (fd.password) row.password = fd.password;
+    const row = { nip: f.nip.trim(), nama: f.nama.trim(), username: f.username.trim(), aktif: f.aktif === '1' };
+    if (f.password) row.password = f.password;
     const ok = await guard(async () => {
-      if (fd.id) await dbUpdate('guru', fd.id, row);
-      else await dbInsert('guru', [row]);
+      if (f.id) await dbUpdate('guru', f.id, row);
+      else await dbInsert('guru', row);
       await reload(['guru']);
       return true;
     }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Data guru tersimpan'); renderView(); }
+    if (ok) { closeModal(); toast('Data guru disimpan'); renderView(); }
+    return;
   }
   if (kind === 'siswa') {
-    const row = { nis: fd.nis.trim(), nisn: fd.nisn.trim(), nama: fd.nama.trim(), kelas_id: fd.kelas_id, jenis_kelamin: fd.jenis_kelamin, aktif: fd.aktif === '1' };
+    const row = { nis: f.nis.trim(), nisn: f.nisn.trim(), nama: f.nama.trim(), kelas_id: f.kelas_id, jenis_kelamin: f.jenis_kelamin, aktif: f.aktif === '1' };
     const ok = await guard(async () => {
-      if (fd.id) await dbUpdate('siswa', fd.id, row);
-      else await dbInsert('siswa', [row]);
+      if (f.id) await dbUpdate('siswa', f.id, row);
+      else await dbInsert('siswa', row);
       await reload(['siswa']);
       return true;
     }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Data siswa tersimpan'); render(); }
+    if (ok) { closeModal(); toast('Data siswa disimpan'); renderView(); }
+    return;
   }
   if (kind === 'kelas') {
-    const row = { nama: fd.nama.trim(), keterangan: fd.keterangan.trim() };
+    const row = { nama: f.nama.trim(), keterangan: f.keterangan.trim() };
     const ok = await guard(async () => {
-      if (fd.id) await dbUpdate('kelas', fd.id, row);
-      else await dbInsert('kelas', [row]);
+      if (f.id) await dbUpdate('kelas', f.id, row);
+      else {
+        const res = await dbInsert('kelas', row);
+        const sel = $('[data-form="siswa"] [name="kelas_id"],[data-form="jadwal"] [name="kelas_id"]');
+        if (sel && res[0]) {
+          await reload(['kelas']);
+          sel.innerHTML += `<option value="${res[0].id}" selected>${esc(res[0].nama)}</option>`;
+          closeModal();
+          toast('Kelas ditambahkan');
+          return 'keep';
+        }
+      }
       await reload(['kelas', 'siswa', 'jadwal']);
       return true;
     }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Kelas tersimpan'); render(); }
+    if (ok === true) { closeModal(); toast('Data kelas disimpan'); renderView(); }
+    return;
   }
   if (kind === 'jadwal') {
-    const jSoal = +fd.jumlah_soal || 0;
-    const jIsian = +fd.jumlah_isian || 0;
-    const jUraian = +fd.jumlah_uraian || 0;
-    if (jSoal + jIsian + jUraian <= 0) {
-      return toast('Minimal harus ada 1 soal (PG, Isian, atau Uraian)', 'err');
-    }
     const row = {
-      nama_ujian: fd.nama_ujian.trim(), jenis: fd.jenis, kkm: +fd.kkm,
-      guru_id: fd.guru_id || null, kelas_id: fd.kelas_id,
-      tanggal: fd.tanggal || null, jam_mulai: fd.jam_mulai || null, jam_selesai: fd.jam_selesai || null,
-      jumlah_soal: jSoal, jumlah_opsi: +fd.jumlah_opsi,
-      skor_benar: +fd.skor_benar, skor_salah: +fd.skor_salah, skor_kosong: +fd.skor_kosong,
-      jumlah_isian: jIsian, skor_isian: +fd.skor_isian,
-      jumlah_uraian: jUraian, skor_uraian: +fd.skor_uraian,
-      status: fd.status
+      nama_ujian: f.nama_ujian.trim(),
+      jenis: f.jenis,
+      guru_id: f.guru_id,
+      kelas_id: f.kelas_id,
+      kkm: +f.kkm,
+      tanggal: f.tanggal || null,
+      jam_mulai: f.jam_mulai || null,
+      jam_selesai: f.jam_selesai || null,
+      jumlah_soal: +f.jumlah_soal,
+      jumlah_opsi: +f.jumlah_opsi,
+      skor_benar: +f.skor_benar,
+      skor_salah: +f.skor_salah,
+      skor_kosong: +f.skor_kosong,
+      jumlah_isian: Math.max(0, Math.min(20, +(f.jumlah_isian || 0))),
+      skor_isian: Math.max(0, +(f.skor_isian ?? 2)),
+      jumlah_uraian: Math.max(0, Math.min(20, +(f.jumlah_uraian || 0))),
+      skor_uraian: Math.max(0, +(f.skor_uraian ?? 5)),
+      status: f.status
     };
     const ok = await guard(async () => {
-      if (fd.id) {
-        const old = D().jadwal.find(x => x.id === fd.id);
-        if (old && old.jumlah_soal !== row.jumlah_soal) {
-          for (const k of D().kunci.filter(x => x.jadwal_id === fd.id)) {
-            const arr = (k.jawaban || []).slice(0, row.jumlah_soal);
-            while (arr.length < row.jumlah_soal) arr.push('');
-            await dbUpdate('kunci', k.id, { jawaban: arr });
-          }
+      if (f.id) {
+        await dbUpdate('jadwal', f.id, row);
+        for (const k of D().kunci.filter(x => x.jadwal_id === f.id)) {
+          const a = (k.jawaban || []).slice(0, row.jumlah_soal);
+          while (a.length < row.jumlah_soal) a.push('');
+          const isianArr = normalizeList(k.isian, row.jumlah_isian, row.skor_isian);
+          const uraianArr = normalizeList(k.uraian, row.jumlah_uraian, row.skor_uraian);
+          await dbUpdate('kunci', k.id, { jawaban: a, isian: isianArr, uraian: uraianArr });
         }
-        await dbUpdate('jadwal', fd.id, row);
-      } else {
-        const [ins] = await dbInsert('jadwal', [row]);
-        await dbInsert('kunci', [{
-          jadwal_id: ins.id,
-          paket: 'A',
-          jawaban: Array(row.jumlah_soal).fill(''),
-          isian: normalizeList([], row.jumlah_isian, row.skor_isian),
-          uraian: normalizeList([], row.jumlah_uraian, row.skor_uraian)
-        }]);
-      }
+      } else await dbInsert('jadwal', row);
       await reload(['jadwal', 'kunci']);
       return true;
     }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Jadwal tersimpan'); render(); }
+    if (ok) { closeModal(); toast('Jadwal disimpan'); renderView(); }
+    return;
   }
   if (kind === 'settings') {
     const patch = {
-      nama_sekolah: fd.nama_sekolah.trim(), npsn: fd.npsn.trim(), kota: fd.kota.trim(),
-      alamat: fd.alamat.trim(), tahun_ajaran: fd.tahun_ajaran.trim(), semester: fd.semester,
-      kepala_sekolah: fd.kepala_sekolah.trim(), nip_kepala: fd.nip_kepala.trim(),
-      kkm_default: +fd.kkm_default, logo: fd.logo.trim()
+      nama_sekolah: f.nama_sekolah.trim(),
+      npsn: f.npsn.trim(),
+      kota: f.kota.trim(),
+      alamat: f.alamat.trim(),
+      tahun_ajaran: f.tahun_ajaran.trim(),
+      semester: f.semester,
+      kepala_sekolah: f.kepala_sekolah.trim(),
+      nip_kepala: f.nip_kepala.trim(),
+      kkm_default: +f.kkm_default,
+      logo: f.logo.trim()
     };
     const ok = await guard(async () => {
-      if (D().settings.id) await dbUpdate('settings', D().settings.id, patch);
-      else await dbInsert('settings', [{ id: 'default', ...patch }]);
+      await dbUpdate('settings', D().settings.id || 'default', patch);
       await reload(['settings']);
       return true;
     }, 'Menyimpan…');
-    if (ok) { toast('Pengaturan tersimpan'); render(); }
+    if (ok) { toast('Pengaturan tersimpan'); renderView(); }
+  }
+}
+
+/* ---------- Impor Excel (.xlsx / .xls / .csv) ---------- */
+const str = v => String(v ?? '').trim();
+function normTime(v) {
+  if (v === '' || v == null) return null;
+  if (typeof v === 'number') {
+    const m = Math.round((v % 1) * 1440);
+    return pad(Math.floor(m / 60) % 24, 2) + ':' + pad(m % 60, 2);
+  }
+  const m = String(v).trim().match(/^(\d{1,2})[:.](\d{2})/);
+  return m ? pad(+m[1], 2) + ':' + m[2] : null;
+}
+function normDate(v) {
+  if (v === '' || v == null) return null;
+  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+  if (typeof v === 'number') {
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return isNaN(d) ? null : d.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  return m ? `${m[3]}-${pad(+m[2], 2)}-${pad(+m[1], 2)}` : null;
+}
+async function importExcel(file, kind) {
+  if (!file) return;
+  await guard(async () => {
+    await loadScript(LIBS.xlsx);
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+    if (!rows.length) { toast('File Excel kosong', 'err'); return; }
+    const norm = r => {
+      const o = {};
+      Object.keys(r).forEach(k => o[k.toLowerCase().trim()] = r[k]);
+      return o;
+    };
+    const ns = rows.map(norm);
+    if (kind === 'guru') {
+      const seen = new Set(D().guru.map(g => g.username.toLowerCase()));
+      const ins = [];
+      let skip = 0;
+      ns.forEach(r => {
+        const nama = str(r.nama), u = str(r.username), p = str(r.password);
+        if (!nama || !u || !p || seen.has(u.toLowerCase())) { skip++; return; }
+        seen.add(u.toLowerCase());
+        ins.push({ nip: str(r.nip), nama, username: u, password: p, aktif: true });
+      });
+      if (ins.length) await dbInsert('guru', ins);
+      await reload(['guru']);
+      toast(`${ins.length} guru diimpor${skip ? `, ${skip} dilewati (duplikat / belum lengkap)` : ''}`);
+    } else if (kind === 'jadwal') {
+      let kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      const gmap = new Map();
+      D().guru.forEach(g => {
+        gmap.set(g.username.toLowerCase(), g.id);
+        gmap.set(g.nama.toLowerCase(), g.id);
+        if (g.nip) gmap.set(String(g.nip).toLowerCase(), g.id);
+      });
+      const needKelas = [...new Set(ns.map(r => str(r.kelas)).filter(k => k && !kmap.has(k.toLowerCase())))];
+      if (needKelas.length) {
+        await dbInsert('kelas', needKelas.map(nama => ({ nama, keterangan: '' })));
+        await reload(['kelas']);
+        kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      }
+      const defKkm = D().settings.kkm_default ?? 75;
+      const ins = [];
+      let skip = 0;
+      ns.forEach(r => {
+        const nama = str(r.nama_ujian || r.nama || r.ujian), kn = str(r.kelas), kid = kmap.get(kn.toLowerCase());
+        const gk = str(r.guru || r.username || r.username_guru || r.nip);
+        const gid = isAdmin() ? gmap.get(gk.toLowerCase()) : S.user.id;
+        const jml = +(r.jumlah_soal || 40);
+        if (!nama || !kid || !gid || jml < 0 || jml > 50) { skip++; return; }
+        const jenisRaw = str(r.jenis).toUpperCase();
+        const jenis = ['UH', 'SAS', 'UAS', 'TRYOUT', 'LAINNYA'].includes(jenisRaw) ? (jenisRaw === 'TRYOUT' ? 'Tryout' : jenisRaw === 'LAINNYA' ? 'Lainnya' : jenisRaw) : 'UH';
+        ins.push({
+          nama_ujian: nama,
+          jenis,
+          guru_id: gid,
+          kelas_id: kid,
+          kkm: r.kkm !== '' ? +r.kkm : defKkm,
+          tanggal: normDate(r.tanggal),
+          jam_mulai: normTime(r.jam_mulai),
+          jam_selesai: normTime(r.jam_selesai),
+          jumlah_soal: jml,
+          jumlah_opsi: +r.jumlah_opsi === 4 ? 4 : 5,
+          skor_benar: r.skor_benar !== '' ? +r.skor_benar : 1,
+          skor_salah: r.skor_salah !== '' ? +r.skor_salah : 0,
+          skor_kosong: r.skor_kosong !== '' ? +r.skor_kosong : 0,
+          jumlah_isian: r.jumlah_isian !== '' ? Math.max(0, Math.min(20, +r.jumlah_isian)) : 0,
+          skor_isian: r.skor_isian !== '' ? Math.max(0, +r.skor_isian) : 2,
+          jumlah_uraian: r.jumlah_uraian !== '' ? Math.max(0, Math.min(20, +r.jumlah_uraian)) : 0,
+          skor_uraian: r.skor_uraian !== '' ? Math.max(0, +r.skor_uraian) : 5,
+          status: str(r.status).toLowerCase() === 'selesai' ? 'selesai' : 'aktif'
+        });
+      });
+      if (ins.length) await dbInsert('jadwal', ins);
+      await reload(['jadwal']);
+      toast(`${ins.length} jadwal diimpor${skip ? `, ${skip} dilewati (kelas/guru tidak ditemukan / data tidak lengkap)` : ''}`);
+    } else {
+      let kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      const needKelas = [...new Set(ns.map(r => str(r.kelas)).filter(k => k && !kmap.has(k.toLowerCase())))];
+      if (needKelas.length) {
+        await dbInsert('kelas', needKelas.map(nama => ({ nama, keterangan: '' })));
+        await reload(['kelas']);
+        kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      }
+      const seen = new Set(D().siswa.map(s => s.nis.toLowerCase()));
+      const ins = [];
+      let skip = 0;
+      ns.forEach(r => {
+        const nis = str(r.nis), nama = str(r.nama), kn = str(r.kelas), kid = kmap.get(kn.toLowerCase());
+        if (!nis || !nama || !kid || seen.has(nis.toLowerCase())) { skip++; return; }
+        seen.add(nis.toLowerCase());
+        const jk = str(r.jk || r.jenis_kelamin).toUpperCase().startsWith('P') ? 'P' : 'L';
+        ins.push({ nis, nisn: str(r.nisn), nama, kelas_id: kid, jenis_kelamin: jk, aktif: true });
+      });
+      if (ins.length) await dbInsert('siswa', ins);
+      await reload(['siswa']);
+      toast(`${ins.length} siswa diimpor${skip ? `, ${skip} dilewati (duplikat / belum lengkap)` : ''}`);
+    }
+    renderView();
+  }, 'Mengimpor…');
+}
+
+/* ---------- Event Listeners ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) {
+    if (S.ui.menu && !e.target.closest('.tr')) { S.ui.menu = false; render(); }
+    return;
+  }
+  e.preventDefault();
+  ACT[b.dataset.act]?.(b.dataset);
+});
+document.addEventListener('submit', e => {
+  if (e.target.matches('[data-form]')) { e.preventDefault(); onSubmit(e.target); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'gSearch') {
+    S.q = e.target.value;
+    S.ui.pg = {};
+    renderView();
+    return;
+  }
+  if (e.target.dataset.bind === 'jdIsianText') {
+    const jd = S.ui.jd;
+    if (jd?.draftIsian?.[jd.paket]?.[+e.target.dataset.i]) {
+      jd.draftIsian[jd.paket][+e.target.dataset.i].teks = e.target.value;
+    }
+  }
+  if (e.target.dataset.bind === 'jdIsianSkor') {
+    const jd = S.ui.jd;
+    if (jd?.draftIsian?.[jd.paket]?.[+e.target.dataset.i]) {
+      jd.draftIsian[jd.paket][+e.target.dataset.i].skor = Math.max(0, Number(e.target.value || 0));
+    }
+  }
+  if (e.target.dataset.bind === 'jdUraianText') {
+    const jd = S.ui.jd;
+    if (jd?.draftUraian?.[jd.paket]?.[+e.target.dataset.i]) {
+      jd.draftUraian[jd.paket][+e.target.dataset.i].teks = e.target.value;
+    }
+  }
+  if (e.target.dataset.bind === 'jdUraianSkor') {
+    const jd = S.ui.jd;
+    if (jd?.draftUraian?.[jd.paket]?.[+e.target.dataset.i]) {
+      jd.draftUraian[jd.paket][+e.target.dataset.i].skor = Math.max(0, Number(e.target.value || 0));
+    }
+  }
+  if (e.target.dataset.bind === 'scanIsian') {
+    const j = scanJ(), r = S.scanR;
+    if (j && r) {
+      const idx = +e.target.dataset.i;
+      const maxS = Number(r.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
+      const val = Math.max(0, Math.min(maxS, Number(e.target.value || 0)));
+      r.isianScores[idx] = isNaN(val) ? 0 : val;
+      refreshResult();
+    }
+  }
+  if (e.target.dataset.bind === 'scanUraian') {
+    const j = scanJ(), r = S.scanR;
+    if (j && r) {
+      const idx = +e.target.dataset.i;
+      const maxS = Number(r.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
+      const val = Math.max(0, Math.min(maxS, Number(e.target.value || 0)));
+      r.uraianScores[idx] = isNaN(val) ? 0 : val;
+      refreshResult();
+    }
+  }
+});
+document.addEventListener('change', async e => {
+  const b = e.target.dataset.bind;
+  if (!b) return;
+  if (b === 'kelasF') { S.ui.kelasF = e.target.value; S.ui.pg.siswa = 1; renderView(); }
+  if (b === 'dashJ') { S.ui.dashJ = e.target.value; renderView(); }
+  if (b === 'rkJ') { S.ui.rekap.j = e.target.value; S.ui.rekap.kelas = ''; S.ui.pg.rekap = 1; renderView(); }
+  if (b === 'rkKelas') { S.ui.rekap.kelas = e.target.value; S.ui.rekap.siswa = ''; S.ui.pg.rekap = 1; renderView(); }
+  if (b === 'rkSiswa') { S.ui.rekap.siswa = e.target.value; renderView(); }
+  if (b === 'scanJ') { S.ui.scanJ = e.target.value; S.scanR = null; renderView(); }
+  if (b === 'scanFile') { handleFile(e.target.files[0]); e.target.value = ''; }
+  if (b === 'scanLjk') {
+    const l = D().ljk.find(x => x.id === e.target.value) || null;
+    S.scanR.ljk = l;
+    setResult(S.scanR);
+  }
+  if (b === 'ans') { S.scanR.answers[+e.target.dataset.q] = e.target.value; refreshResult(); }
+  if (b === 'excel') { await importExcel(e.target.files[0], e.target.dataset.t); e.target.value = ''; }
+  if (b === 'jdPola') { S.ui.jd.pola = e.target.value; }
+  if (b === 'ljkPaket') {
+    const l = D().ljk.find(x => x.id === e.target.dataset.id);
+    if (l && D().hasil.some(h => h.ljk_id === l.id)) toast('Perhatian: LJK ini sudah discan. Scan ulang agar nilainya memakai paket baru.', 'err', 4500);
+    await guard(async () => { await dbUpdate('ljk', l.id, { paket: e.target.value }); await reload(['ljk']); return true; });
+    jdRender();
   }
 });
 
-/* ===================== INISIALISASI APLIKASI ===================== */
-async function init() {
-  if (IS_PREVIEW) {
-    seedDummyPreview();
-    S.ready = true;
-    render();
-    return;
-  }
-
+/* ===================== BOOTSTRAP APLIKASI ===================== */
+(async function init() {
   try {
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL === 'URL_SUPABASE_ANDA' || SUPABASE_ANON_KEY === 'ANON_KEY_ANDA') {
-      S.setupError = 'Konfigurasi SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi pada bagian atas kode.';
+    if (IS_PREVIEW) {
+      seedDummyPreview();
+      S.ready = true;
       render();
       return;
     }
-    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL === 'URL_SUPABASE_ANDA') {
+      S.setupError = 'Konfigurasi SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi pada kode.';
+      render();
+      return;
+    }
+
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
     await restoreAdminSession();
     if (S.user) {
       await loadAll();
@@ -2929,13 +3024,11 @@ async function init() {
     S.ready = true;
     render();
   } catch (e) {
-    console.error('Init Supabase gagal:', e);
-    S.setupError = 'Gagal menghubungkan ke Supabase: ' + errMsg(e);
+    console.error(e);
+    S.setupError = 'Gagal menginisialisasi koneksi Supabase: ' + errMsg(e);
     render();
   }
-}
-
-init();
+})();
 </script>
 </body>
 </html>
