@@ -435,9 +435,16 @@
 #ljkApp .ulist{display:grid;gap:10px;max-height:46vh;overflow-y:auto;padding-right:4px;margin:10px 0}
 #ljkApp .uitem{display:grid;grid-template-columns:56px 1fr 110px;gap:10px;align-items:start;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:12px}
 #ljkApp .uitem .unum{font-weight:800;color:var(--pri);font-size:13px;padding-top:8px}
-#ljkApp .uscore-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;margin:12px 0}
+#ljkApp .uscore-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin:12px 0}
 #ljkApp .uscore-card{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 #ljkApp .uscore-card label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px}
+#ljkApp .isian-rule-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#F8FAFF;border:1px solid #CFE0FF;border-radius:16px;padding:12px 14px;margin:10px 0}
+#ljkApp .isian-rule-bar label{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px}
+#ljkApp .isian-status-row{display:flex;gap:5px}
+#ljkApp .isian-status-row button{flex:1;height:30px;border-radius:8px;border:1.5px solid var(--line);background:#fff;font-size:11px;font-weight:700;color:var(--muted);transition:.15s}
+#ljkApp .isian-status-row button.on-b{background:#DCFCE7;border-color:#16A34A;color:#15803D}
+#ljkApp .isian-status-row button.on-s{background:#FFE4E6;border-color:#E11D48;color:#BE123C}
+#ljkApp .isian-status-row button.on-k{background:#FEF3C7;border-color:#D97706;color:#92400E}
 
 /* Summary Grid & Scanner */
 #ljkApp .sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:18px}
@@ -513,6 +520,7 @@
   #ljkApp .navs{flex-wrap:wrap;justify-content:center}
   #ljkApp .preview-pill{display:none}
   #ljkApp .uitem{grid-template-columns:1fr;gap:6px}
+  #ljkApp .isian-rule-bar{grid-template-columns:1fr}
 }
 @media(max-width:520px){
   #ljkApp .g4{grid-template-columns:1fr;gap:14px}
@@ -737,6 +745,7 @@ const S = {
 };
 
 let supabase = null;
+const GURU_SESSION_KEY = 'scan_ljk_guru_session_v1';
 
 /* ===================== LAPISAN DATA (In-Memory Preview vs Supabase PostgreSQL) ===================== */
 const TBL = {
@@ -788,16 +797,16 @@ function seedDummyPreview() {
     id: uid(), nama_ujian: 'UH Matematika Bab 3', jenis: 'UH', guru_id: g1.id, kelas_id: k1.id,
     kkm: 75, tanggal: todayISO(), jam_mulai: '08:00', jam_selesai: '09:30',
     jumlah_soal: 10, jumlah_opsi: 5, skor_benar: 1, skor_salah: 0, skor_kosong: 0,
-    jumlah_isian: 3, skor_isian: 2,
-    jumlah_uraian: 2, skor_uraian: 5,
+    jumlah_isian: 3, skor_isian: 2, skor_salah_isian: 0, skor_kosong_isian: 0,
+    jumlah_uraian: 2, skor_uraian: 5, skor_salah_uraian: 0, skor_kosong_uraian: 0,
     status: 'aktif', created_at: new Date().toISOString()
   };
   const j2 = {
     id: uid(), nama_ujian: 'UTS Bahasa Indonesia', jenis: 'UTS', guru_id: g2.id, kelas_id: k2.id,
     kkm: 75, tanggal: addDays(5), jam_mulai: '10:00', jam_selesai: '11:30',
     jumlah_soal: 10, jumlah_opsi: 4, skor_benar: 1, skor_salah: 0, skor_kosong: 0,
-    jumlah_isian: 2, skor_isian: 2,
-    jumlah_uraian: 2, skor_uraian: 5,
+    jumlah_isian: 2, skor_isian: 2, skor_salah_isian: 0, skor_kosong_isian: 0,
+    jumlah_uraian: 2, skor_uraian: 5, skor_salah_uraian: 0, skor_kosong_uraian: 0,
     status: 'aktif', created_at: new Date().toISOString()
   };
   MEM.jadwal = [j1, j2];
@@ -814,7 +823,7 @@ function seedDummyPreview() {
   ];
   MEM.kunci_jawaban = [{ id: uid(), jadwal_id: j1.id, paket: 'A', jawaban: kA, isian: iA, uraian: uA }];
 
-  const l1 = { id: uid(), jadwal_id: j1.id, siswa_id: s1.id, paket: 'A', nomor_ljk: 1, kode_qr: genKode(), nilai_isian: [2, 2, 1], nilai_uraian: [5, 4] };
+  const l1 = { id: uid(), jadwal_id: j1.id, siswa_id: s1.id, paket: 'A', nomor_ljk: 1, kode_qr: genKode(), nilai_isian: [2, 2, 0], nilai_uraian: [5, 4] };
   const l2 = { id: uid(), jadwal_id: j1.id, siswa_id: s2.id, paket: 'A', nomor_ljk: 2, kode_qr: genKode(), nilai_isian: [], nilai_uraian: [] };
   MEM.ljk_siswa = [l1, l2];
 
@@ -917,11 +926,34 @@ async function dbDelete(key, id) {
   if (error) throw error;
 }
 
+async function ensureDefaultSettings() {
+  if (IS_PREVIEW || !supabase) return;
+  if (!S.data.settings || !S.data.settings.id) {
+    const { data, error } = await supabase
+      .from('school_settings')
+      .upsert({
+        id: 'default',
+        nama_sekolah: 'Nama Sekolah',
+        tahun_ajaran: '2026/2027',
+        semester: 'Ganjil',
+        kkm_default: 75
+      }, { onConflict: 'id' })
+      .select()
+      .maybeSingle();
+    if (!error && data) {
+      S.data.settings = data;
+    }
+  }
+}
+
 async function reload(keys) {
   for (const k of keys) {
     const rows = await dbAll(k);
     if (k === 'settings') S.data.settings = rows[0] || {};
     else S.data[k] = rows;
+  }
+  if (keys.includes('settings')) {
+    await ensureDefaultSettings();
   }
   decorate();
 }
@@ -968,6 +1000,7 @@ async function loginAdmin(email, pass) {
         .insert({ id: u.id, nama, email: u.email });
       if (insErr) throw insErr;
       S.user = { role: 'admin', id: u.id, nama, email: u.email };
+      sessionStorage.removeItem(GURU_SESSION_KEY);
       return;
     }
     await supabase.auth.signOut();
@@ -975,6 +1008,7 @@ async function loginAdmin(email, pass) {
   }
 
   S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
+  sessionStorage.removeItem(GURU_SESSION_KEY);
 }
 
 async function loginGuru(username, pass) {
@@ -998,21 +1032,42 @@ async function loginGuru(username, pass) {
     throw new Error('Akun guru ini sedang dinonaktifkan oleh Admin.');
   }
   S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
+  try {
+    sessionStorage.setItem(GURU_SESSION_KEY, JSON.stringify({ id: g.id, username: g.username }));
+  } catch (e) {}
 }
 
-async function restoreAdminSession() {
+async function restoreSession() {
   if (IS_PREVIEW || !supabase) return;
   try {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user) return;
-    const u = session.user;
-    const { data: adminRow } = await supabase
-      .from('admin_users')
-      .select('id, nama, email')
-      .eq('id', u.id)
-      .maybeSingle();
-    if (adminRow) {
-      S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
+    if (session?.user) {
+      const u = session.user;
+      const { data: adminRow } = await supabase
+        .from('admin_users')
+        .select('id, nama, email')
+        .eq('id', u.id)
+        .maybeSingle();
+      if (adminRow) {
+        S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
+        return;
+      }
+    }
+    const rawGuru = sessionStorage.getItem(GURU_SESSION_KEY);
+    if (rawGuru) {
+      const parsed = JSON.parse(rawGuru);
+      if (parsed?.id) {
+        const { data: g } = await supabase
+          .from('guru')
+          .select('id, nip, nama, username, aktif')
+          .eq('id', parsed.id)
+          .maybeSingle();
+        if (g && g.aktif !== false) {
+          S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
+        } else {
+          sessionStorage.removeItem(GURU_SESSION_KEY);
+        }
+      }
     }
   } catch (e) {
     console.warn('Restore session error:', e);
@@ -1022,6 +1077,7 @@ async function restoreAdminSession() {
 async function logout() {
   stopCam();
   S.scanR = null;
+  try { sessionStorage.removeItem(GURU_SESSION_KEY); } catch (e) {}
   if (!IS_PREVIEW && supabase) {
     try { await supabase.auth.signOut(); } catch (e) {}
   }
@@ -1037,10 +1093,20 @@ function sumIsian(scores, list, j) {
   const ni = Number(j.jumlah_isian || 0);
   if (!ni) return { got: 0, max: 0 };
   const def = Number(j.skor_isian ?? 2);
+  const skorSalah = Number(j.skor_salah_isian ?? 0);
+  const skorKosong = Number(j.skor_kosong_isian ?? 0);
   let got = 0, max = 0;
   for (let i = 0; i < ni; i++) {
     const m = Number(list?.[i]?.skor ?? def);
-    const g = Math.max(0, Math.min(m, Number(scores?.[i] ?? 0)));
+    const raw = scores?.[i];
+    let g = 0;
+    if (raw === 'B') g = m;
+    else if (raw === 'S') g = skorSalah;
+    else if (raw === 'K' || raw === '' || raw === null || raw === undefined) g = skorKosong;
+    else {
+      const nVal = Number(raw);
+      g = isNaN(nVal) ? skorKosong : Math.max(Math.min(0, skorSalah, skorKosong), Math.min(m, nVal));
+    }
     got += g;
     max += m;
   }
@@ -1051,10 +1117,20 @@ function sumUraian(scores, list, j) {
   const nu = Number(j.jumlah_uraian || 0);
   if (!nu) return { got: 0, max: 0 };
   const def = Number(j.skor_uraian ?? 5);
+  const skorSalah = Number(j.skor_salah_uraian ?? 0);
+  const skorKosong = Number(j.skor_kosong_uraian ?? 0);
   let got = 0, max = 0;
   for (let i = 0; i < nu; i++) {
     const m = Number(list?.[i]?.skor ?? def);
-    const g = Math.max(0, Math.min(m, Number(scores?.[i] ?? 0)));
+    const raw = scores?.[i];
+    let g = 0;
+    if (raw === 'B') g = m;
+    else if (raw === 'S') g = skorSalah;
+    else if (raw === 'K' || raw === '' || raw === null || raw === undefined) g = skorKosong;
+    else {
+      const nVal = Number(raw);
+      g = isNaN(nVal) ? skorKosong : Math.max(Math.min(0, skorSalah, skorKosong), Math.min(m, nVal));
+    }
     got += g;
     max += m;
   }
@@ -1076,7 +1152,7 @@ function scoreAnswers(ans, key, j, isianScores = [], isianKey = [], uraianScores
   const ur = sumUraian(uraianScores, uraianKey, j);
   const total = totalPg + is.got + ur.got;
   const max = maxPg + is.max + ur.max;
-  const nilai = Math.max(0, Math.min(100, max ? total / max * 100 : 0));
+  const nilai = Math.max(0, Math.min(100, max > 0 ? total / max * 100 : 0));
   return {
     benar: b,
     salah: s,
@@ -1499,7 +1575,9 @@ function pgJadwal() {
 function jadwalForm(id) {
   const j = id ? D().jadwal.find(x => x.id === id) : {
     jenis: 'UH', kkm: D().settings.kkm_default ?? 75, kelas_id: '', jumlah_soal: 40, jumlah_opsi: 5,
-    skor_benar: 1, skor_salah: 0, skor_kosong: 0, jumlah_isian: 0, skor_isian: 2, jumlah_uraian: 0, skor_uraian: 5,
+    skor_benar: 1, skor_salah: 0, skor_kosong: 0,
+    jumlah_isian: 0, skor_isian: 2, skor_salah_isian: 0, skor_kosong_isian: 0,
+    jumlah_uraian: 0, skor_uraian: 5, skor_salah_uraian: 0, skor_kosong_uraian: 0,
     tanggal: todayISO(), jam_mulai: '07:30', jam_selesai: '09:00',
     status: 'aktif', guru_id: isAdmin() ? '' : S.user.id
   };
@@ -1518,9 +1596,13 @@ function jadwalForm(id) {
     <label class="f"><span>Skor salah PG</span><input class="inp" type="number" step="0.25" name="skor_salah" value="${j.skor_salah}"></label>
     <label class="f"><span>Skor kosong PG</span><input class="inp" type="number" step="0.25" name="skor_kosong" value="${j.skor_kosong}"></label>
     <label class="f"><span>Jumlah soal Isian (0–20)</span><input class="inp" type="number" min="0" max="20" name="jumlah_isian" value="${j.jumlah_isian ?? 0}"></label>
-    <label class="f"><span>Skor maks per Isian</span><input class="inp" type="number" step="0.25" min="0" name="skor_isian" value="${j.skor_isian ?? 2}"></label>
+    <label class="f"><span>Skor benar Isian</span><input class="inp" type="number" step="0.25" min="0" name="skor_isian" value="${j.skor_isian ?? 2}"></label>
+    <label class="f"><span>Skor salah Isian</span><input class="inp" type="number" step="0.25" name="skor_salah_isian" value="${j.skor_salah_isian ?? 0}"></label>
+    <label class="f"><span>Skor kosong Isian</span><input class="inp" type="number" step="0.25" name="skor_kosong_isian" value="${j.skor_kosong_isian ?? 0}"></label>
     <label class="f"><span>Jumlah soal Uraian (0–20)</span><input class="inp" type="number" min="0" max="20" name="jumlah_uraian" value="${j.jumlah_uraian ?? 0}"></label>
-    <label class="f"><span>Skor maks per Uraian</span><input class="inp" type="number" step="0.25" min="0" name="skor_uraian" value="${j.skor_uraian ?? 5}"></label>
+    <label class="f"><span>Skor benar Uraian</span><input class="inp" type="number" step="0.25" min="0" name="skor_uraian" value="${j.skor_uraian ?? 5}"></label>
+    <label class="f"><span>Skor salah Uraian</span><input class="inp" type="number" step="0.25" name="skor_salah_uraian" value="${j.skor_salah_uraian ?? 0}"></label>
+    <label class="f"><span>Skor kosong Uraian</span><input class="inp" type="number" step="0.25" name="skor_kosong_uraian" value="${j.skor_kosong_uraian ?? 0}"></label>
     <label class="f full"><span>Status</span><select class="inp" name="status"><option value="aktif" ${j.status !== 'selesai' ? 'selected' : ''}>Aktif</option><option value="selesai" ${j.status === 'selesai' ? 'selected' : ''}>Selesai</option></select></label></div>
     <div class="macts"><button type="button" class="btn ghost" data-act="closeModal">Batal</button><button class="btn">Simpan</button></div></form>`);
 }
@@ -1559,6 +1641,12 @@ function jdOpen(id) {
     draft,
     draftIsian,
     draftUraian,
+    skorIsianDef: Number(j.skor_isian ?? 2),
+    skorSalahIsian: Number(j.skor_salah_isian ?? 0),
+    skorKosongIsian: Number(j.skor_kosong_isian ?? 0),
+    skorUraianDef: Number(j.skor_uraian ?? 5),
+    skorSalahUraian: Number(j.skor_salah_uraian ?? 0),
+    skorKosongUraian: Number(j.skor_kosong_uraian ?? 0),
     pola: 'alt',
     editScoreLjkId: null,
     editScoreKind: 'isian'
@@ -1610,16 +1698,21 @@ function jdIsian(j) {
   if (!ni) {
     return jdPaketChips(j) + `<div class="info">Jumlah soal Isian pada jadwal ini masih <b>0</b>. Klik tombol <b>Ubah</b> pada kartu jadwal untuk mengatur jumlah soal Isian (1–20).</div>`;
   }
-  const list = jd.draftIsian[jd.paket] || normalizeList([], ni, j.skor_isian ?? 2);
+  const list = jd.draftIsian[jd.paket] || normalizeList([], ni, jd.skorIsianDef ?? j.skor_isian ?? 2);
   jd.draftIsian[jd.paket] = list;
   const totSkor = list.reduce((a, b) => a + Number(b.skor || 0), 0);
   return jdPaketChips(j) +
-    `<div class="info">Isi kunci jawaban singkat & bobot nilai tiap nomor untuk <b>Paket ${jd.paket}</b>. Total bobot Isian: <b>${num(totSkor, 1)}</b> poin.</div>
+    `<div class="isian-rule-bar">
+      <div><label>Skor Benar Default Isian</label><input class="inp" style="height:36px" type="number" step="0.25" min="0" data-bind="jdSkorBenarIsian" value="${jd.skorIsianDef ?? j.skor_isian ?? 2}"></div>
+      <div><label>Skor Salah Isian</label><input class="inp" style="height:36px" type="number" step="0.25" data-bind="jdSkorSalahIsian" value="${jd.skorSalahIsian ?? j.skor_salah_isian ?? 0}"></div>
+      <div><label>Skor Kosong Isian</label><input class="inp" style="height:36px" type="number" step="0.25" data-bind="jdSkorKosongIsian" value="${jd.skorKosongIsian ?? j.skor_kosong_isian ?? 0}"></div>
+    </div>
+    <div class="info">Isi pedoman kunci jawaban & bobot nilai tiap nomor soal isian singkat untuk <b>Paket ${jd.paket}</b>. Total bobot Benar Isian: <b>${num(totSkor, 1)}</b> poin • Salah: <b>${num(jd.skorSalahIsian ?? j.skor_salah_isian ?? 0, 1)}</b> • Kosong: <b>${num(jd.skorKosongIsian ?? j.skor_kosong_isian ?? 0, 1)}</b>.</div>
     <div class="ulist">${list.map((it, idx) => `
       <div class="uitem">
-        <div class="unum">Isian #${idx + 1}</div>
-        <div><input class="inp" data-bind="jdIsianText" data-i="${idx}" value="${esc(it.teks)}" placeholder="Kunci jawaban singkat soal isian no. ${idx + 1}…"></div>
-        <div><label style="font-size:10px;font-weight:700;color:var(--muted);display:block;margin-bottom:3px">Skor Maks</label><input class="inp" type="number" step="0.25" min="0" data-bind="jdIsianSkor" data-i="${idx}" value="${it.skor}"></div>
+        <div class="unum">No. ${idx + 1}</div>
+        <div><textarea class="inp" rows="2" data-bind="jdIsianText" data-i="${idx}" placeholder="Kunci jawaban singkat soal isian no. ${idx + 1}…">${esc(it.teks)}</textarea></div>
+        <div><label style="font-size:10px;font-weight:700;color:var(--muted);display:block;margin-bottom:3px">Skor Benar</label><input class="inp" type="number" step="0.25" min="0" data-bind="jdIsianSkor" data-i="${idx}" value="${it.skor}"></div>
       </div>`).join('')}
     </div>
     <div class="macts"><button class="btn amber" data-act="jdSaveKey">${ic('save', 16)}Simpan Semua Kunci</button></div>`;
@@ -1631,11 +1724,16 @@ function jdUraian(j) {
   if (!nu) {
     return jdPaketChips(j) + `<div class="info">Jumlah soal Uraian pada jadwal ini masih <b>0</b>. Klik tombol <b>Ubah</b> pada kartu jadwal untuk mengatur jumlah soal Uraian (1–20).</div>`;
   }
-  const list = jd.draftUraian[jd.paket] || normalizeList([], nu, j.skor_uraian ?? 5);
+  const list = jd.draftUraian[jd.paket] || normalizeList([], nu, jd.skorUraianDef ?? j.skor_uraian ?? 5);
   jd.draftUraian[jd.paket] = list;
   const totSkor = list.reduce((a, b) => a + Number(b.skor || 0), 0);
   return jdPaketChips(j) +
-    `<div class="info">Isi pedoman kunci jawaban & bobot nilai tiap nomor soal uraian untuk <b>Paket ${jd.paket}</b>. Total bobot Uraian: <b>${num(totSkor, 1)}</b> poin.</div>
+    `<div class="isian-rule-bar">
+      <div><label>Skor Maks Default Uraian</label><input class="inp" style="height:36px" type="number" step="0.25" min="0" data-bind="jdSkorBenarUraian" value="${jd.skorUraianDef ?? j.skor_uraian ?? 5}"></div>
+      <div><label>Skor Salah Uraian</label><input class="inp" style="height:36px" type="number" step="0.25" data-bind="jdSkorSalahUraian" value="${jd.skorSalahUraian ?? j.skor_salah_uraian ?? 0}"></div>
+      <div><label>Skor Kosong Uraian</label><input class="inp" style="height:36px" type="number" step="0.25" data-bind="jdSkorKosongUraian" value="${jd.skorKosongUraian ?? j.skor_kosong_uraian ?? 0}"></div>
+    </div>
+    <div class="info">Isi pedoman kunci jawaban & bobot nilai tiap nomor soal uraian untuk <b>Paket ${jd.paket}</b>. Total bobot Maks Uraian: <b>${num(totSkor, 1)}</b> poin • Salah: <b>${num(jd.skorSalahUraian ?? j.skor_salah_uraian ?? 0, 1)}</b> • Kosong: <b>${num(jd.skorKosongUraian ?? j.skor_kosong_uraian ?? 0, 1)}</b>.</div>
     <div class="ulist">${list.map((it, idx) => `
       <div class="uitem">
         <div class="unum">No. ${idx + 1}</div>
@@ -1666,13 +1764,23 @@ function jdLjk(j) {
       const kList = isKindIsian ? kunciIsianOf(j.id, targetL.paket) : kunciUraianOf(j.id, targetL.paket);
       const defSkor = isKindIsian ? (j.skor_isian ?? 2) : (j.skor_uraian ?? 5);
       const curScores = isKindIsian ? (targetL.nilai_isian || []) : (targetL.nilai_uraian || []);
+      const sSalah = Number(isKindIsian ? (j.skor_salah_isian ?? 0) : (j.skor_salah_uraian ?? 0));
+      const sKosong = Number(isKindIsian ? (j.skor_kosong_isian ?? 0) : (j.skor_kosong_uraian ?? 0));
       scoreEditor = `<div class="card" style="margin-bottom:14px;background:#F8FAFF;border:1.5px solid #BFDBFE">
         <div class="mh"><b>Input Skor ${isKindIsian ? 'Isian Singkat' : 'Uraian'}: ${esc(targetS.nama)} (Paket ${targetL.paket})</b><button class="btn sm ghost ico-b" data-act="jdCloseScore">${ic('x', 14)}</button></div>
+        <p style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Pilih status jawaban siswa per nomor atau isi poin manual (Salah: <b>${sSalah}</b> • Kosong: <b>${sKosong}</b>):</p>
         <div class="uscore-grid">${Array.from({ length: count }, (_, idx) => {
           const maxS = Number(kList?.[idx]?.skor ?? defSkor);
-          const valS = curScores[idx] ?? '';
+          const rawV = curScores[idx];
+          const valS = rawV === 'B' ? maxS : rawV === 'S' ? sSalah : rawV === 'K' ? sKosong : (rawV ?? sKosong);
           const hint = kList?.[idx]?.teks ? ` title="${esc(kList[idx].teks)}"` : '';
-          return `<div class="uscore-card"${hint}><label>${isKindIsian ? 'Isian' : 'Uraian'} #${idx + 1} (maks ${maxS})</label><input class="inp" style="height:36px" type="number" step="0.25" min="0" max="${maxS}" data-uscore="${idx}" value="${valS}" placeholder="0"></div>`;
+          return `<div class="uscore-card"${hint}><label>${isKindIsian ? 'Isian' : 'Uraian'} #${idx + 1} (benar ${maxS})</label>
+          <div class="isian-status-row" style="margin-bottom:6px">
+            <button type="button" class="${Number(valS) === maxS && maxS !== sSalah && maxS !== sKosong ? 'on-b' : ''}" data-act="jdSetScorePreset" data-i="${idx}" data-v="${maxS}">Benar</button>
+            <button type="button" class="${Number(valS) === sSalah && sSalah !== sKosong ? 'on-s' : ''}" data-act="jdSetScorePreset" data-i="${idx}" data-v="${sSalah}">Salah</button>
+            <button type="button" class="${Number(valS) === sKosong ? 'on-k' : ''}" data-act="jdSetScorePreset" data-i="${idx}" data-v="${sKosong}">Kosong</button>
+          </div>
+          <input class="inp" style="height:34px" type="number" step="0.25" min="${Math.min(0, sSalah, sKosong)}" max="${maxS}" data-uscore="${idx}" value="${valS}" placeholder="0"></div>`;
         }).join('')}</div>
         <div class="macts" style="margin-top:8px"><button class="btn sm ghost" data-act="jdCloseScore">Tutup</button><button class="btn sm amber" data-act="jdSaveScore">${ic('save', 14)}Simpan Skor ${isKindIsian ? 'Isian' : 'Uraian'}</button></div>
       </div>`;
@@ -1993,7 +2101,7 @@ async function handleCanvas(c) {
     setBusy(true, 'Memuat pemindai & memproses gambar…');
     const a = await analyzeImage(c), fills = readBubbles(a.bin, j.jumlah_soal, j.jumlah_opsi), answers = fills.map(decideRow), warn = [];
     const flat = fills.flat().sort((x, y) => x - y);
-    if (flat[flat.length >> 1] > 0.25) warn.push('Banyak bulatan terbaca gelap: periksa bayangan/pencahayaan lalu scan ulang.');
+    if (flat.length && flat[flat.length >> 1] > 0.25) warn.push('Banyak bulatan terbaca gelap: periksa bayangan/pencahayaan lalu scan ulang.');
     let ljk = null;
     if (a.qr) {
       ljk = D().ljk.find(l => l.kode_qr === a.qr);
@@ -2025,8 +2133,22 @@ function setResult(r) {
   const ex = r.ljk ? D().hasil.find(h => h.ljk_id === r.ljk.id) : null;
   const srcIsian = ex?.nilai_isian || r.ljk?.nilai_isian || [];
   const srcUraian = ex?.nilai_uraian || r.ljk?.nilai_uraian || [];
-  r.isianScores = Array.from({ length: ni }, (_, i) => Number(srcIsian[i] ?? 0));
-  r.uraianScores = Array.from({ length: nu }, (_, i) => Number(srcUraian[i] ?? 0));
+  const sKosongI = Number(j.skor_kosong_isian ?? 0);
+  const sKosongU = Number(j.skor_kosong_uraian ?? 0);
+  r.isianScores = Array.from({ length: ni }, (_, i) => {
+    const v = srcIsian[i];
+    if (v === 'B') return Number(r.isianKey?.[i]?.skor ?? j.skor_isian ?? 2);
+    if (v === 'S') return Number(j.skor_salah_isian ?? 0);
+    if (v === 'K' || v === '' || v === null || v === undefined) return sKosongI;
+    return Number(v);
+  });
+  r.uraianScores = Array.from({ length: nu }, (_, i) => {
+    const v = srcUraian[i];
+    if (v === 'B') return Number(r.uraianKey?.[i]?.skor ?? j.skor_uraian ?? 5);
+    if (v === 'S') return Number(j.skor_salah_uraian ?? 0);
+    if (v === 'K' || v === '' || v === null || v === undefined) return sKosongU;
+    return Number(v);
+  });
   S.scanR = r;
   renderResult();
   $('#scanResult')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2058,19 +2180,37 @@ function renderResult() {
   <div class="sg" id="scanSum"></div>
   ${j.jumlah_soal > 0 ? `<p style="font-size:12px;font-weight:700;margin-bottom:6px">Koreksi manual jawaban PG</p>
   <div class="vgrid" id="qaGrid">${r.answers.map((a, q) => `<div class="qa" data-q="${q}"><b>${q + 1}</b><select data-bind="ans" data-q="${q}"><option value="">–</option>${LET.slice(0, j.jumlah_opsi).split('').map(L => `<option ${a === L ? 'selected' : ''}>${L}</option>`).join('')}<option value="*" ${a === '*' ? 'selected' : ''}>Ganda</option></select><small>${r.key ? 'K:' + (r.key[q] || '?') : ''}</small></div>`).join('')}</div>` : ''}
-  ${ni > 0 ? `<p style="font-size:12px;font-weight:700;margin:12px 0 6px">Input Skor Isian Singkat (${ni} soal)</p>
+  ${ni > 0 ? `<p style="font-size:12px;font-weight:700;margin:12px 0 6px">Input Skor Isian Singkat (${ni} soal — Salah: ${num(j.skor_salah_isian ?? 0, 1)}, Kosong: ${num(j.skor_kosong_isian ?? 0, 1)})</p>
   <div class="uscore-grid">${Array.from({ length: ni }, (_, idx) => {
     const maxS = Number(r.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
-    const valS = r.isianScores?.[idx] ?? 0;
+    const sSalahI = Number(j.skor_salah_isian ?? 0);
+    const sKosongI = Number(j.skor_kosong_isian ?? 0);
+    const minS = Math.min(0, sSalahI, sKosongI);
+    const valS = r.isianScores?.[idx] ?? sKosongI;
     const hint = r.isianKey?.[idx]?.teks ? ` title="${esc(r.isianKey[idx].teks)}"` : '';
-    return `<div class="uscore-card"${hint}><label>Isian #${idx + 1} (maks ${maxS})</label><input class="inp" style="height:36px" type="number" step="0.25" min="0" max="${maxS}" data-bind="scanIsian" data-i="${idx}" value="${valS}"></div>`;
+    return `<div class="uscore-card"${hint}><label>Isian #${idx + 1} (benar ${maxS})</label>
+    <div class="isian-status-row" style="margin-bottom:6px">
+      <button type="button" class="${Number(valS) === maxS && maxS !== sSalahI && maxS !== sKosongI ? 'on-b' : ''}" data-act="scanSetIsianPreset" data-i="${idx}" data-v="${maxS}">Benar</button>
+      <button type="button" class="${Number(valS) === sSalahI && sSalahI !== sKosongI ? 'on-s' : ''}" data-act="scanSetIsianPreset" data-i="${idx}" data-v="${sSalahI}">Salah</button>
+      <button type="button" class="${Number(valS) === sKosongI ? 'on-k' : ''}" data-act="scanSetIsianPreset" data-i="${idx}" data-v="${sKosongI}">Kosong</button>
+    </div>
+    <input class="inp" style="height:34px" type="number" step="0.25" min="${minS}" max="${maxS}" data-bind="scanIsian" data-i="${idx}" value="${valS}"></div>`;
   }).join('')}</div>` : ''}
-  ${nu > 0 ? `<p style="font-size:12px;font-weight:700;margin:12px 0 6px">Input Skor Uraian (${nu} soal)</p>
+  ${nu > 0 ? `<p style="font-size:12px;font-weight:700;margin:12px 0 6px">Input Skor Uraian (${nu} soal — Salah: ${num(j.skor_salah_uraian ?? 0, 1)}, Kosong: ${num(j.skor_kosong_uraian ?? 0, 1)})</p>
   <div class="uscore-grid">${Array.from({ length: nu }, (_, idx) => {
     const maxS = Number(r.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
-    const valS = r.uraianScores?.[idx] ?? 0;
+    const sSalahU = Number(j.skor_salah_uraian ?? 0);
+    const sKosongU = Number(j.skor_kosong_uraian ?? 0);
+    const minS = Math.min(0, sSalahU, sKosongU);
+    const valS = r.uraianScores?.[idx] ?? sKosongU;
     const hint = r.uraianKey?.[idx]?.teks ? ` title="${esc(r.uraianKey[idx].teks)}"` : '';
-    return `<div class="uscore-card"${hint}><label>Uraian #${idx + 1} (maks ${maxS})</label><input class="inp" style="height:36px" type="number" step="0.25" min="0" max="${maxS}" data-bind="scanUraian" data-i="${idx}" value="${valS}"></div>`;
+    return `<div class="uscore-card"${hint}><label>Uraian #${idx + 1} (benar ${maxS})</label>
+    <div class="isian-status-row" style="margin-bottom:6px">
+      <button type="button" class="${Number(valS) === maxS && maxS !== sSalahU && maxS !== sKosongU ? 'on-b' : ''}" data-act="scanSetUraianPreset" data-i="${idx}" data-v="${maxS}">Benar</button>
+      <button type="button" class="${Number(valS) === sSalahU && sSalahU !== sKosongU ? 'on-s' : ''}" data-act="scanSetUraianPreset" data-i="${idx}" data-v="${sSalahU}">Salah</button>
+      <button type="button" class="${Number(valS) === sKosongU ? 'on-k' : ''}" data-act="scanSetUraianPreset" data-i="${idx}" data-v="${sKosongU}">Kosong</button>
+    </div>
+    <input class="inp" style="height:34px" type="number" step="0.25" min="${minS}" max="${maxS}" data-bind="scanUraian" data-i="${idx}" value="${valS}"></div>`;
   }).join('')}</div>` : ''}
   <div class="macts"><button class="btn ghost" data-act="scanCancel">Scan ulang</button><button class="btn amber" data-act="scanSave" ${s ? '' : 'disabled'}>${ic('save', 16)}Simpan Hasil</button></div></div></div></div>`;
   icons();
@@ -2238,8 +2378,8 @@ function rkDetail(lid) {
   const uScores = h.nilai_uraian || l.nilai_uraian || [];
   openModal(`<div class="mh"><h3 style="margin:0">${esc(s.nama)}</h3><button class="btn sm ghost ico-b" data-act="closeModal">${ic('x', 16)}</button></div><p style="color:var(--muted);margin-bottom:12px">${esc(j.nama_ujian)} • Paket ${l.paket} • Nilai <b>${num(h.nilai)}</b> (${h.benar} benar, ${h.salah} salah, ${h.kosong} kosong${ni ? `, Isian ${num(h.skor_isian_total || 0, 1)}` : ''}${nu ? `, Uraian ${num(h.skor_uraian_total || 0, 1)}` : ''})</p>
   ${j.jumlah_soal > 0 ? `<div class="vgrid">${(h.jawaban || []).map((a, q) => `<div class="qa ${a === '' ? 'em' : a === key[q] ? 'ok' : 'no'}"><b>${q + 1}</b><span>${a === '*' ? 'Ganda' : a || '–'}</span><small>K:${key[q] || '?'}</small></div>`).join('')}</div>` : ''}
-  ${ni > 0 ? `<div style="margin-top:14px"><b style="font-size:12.5px">Rincian Skor Isian Singkat:</b><div class="uscore-grid">${Array.from({ length: ni }, (_, idx) => `<div class="uscore-card"><label>Isian #${idx + 1}</label><b>${num(iScores[idx] ?? 0, 1)} / ${num(iKey?.[idx]?.skor ?? j.skor_isian ?? 2, 1)}</b></div>`).join('')}</div></div>` : ''}
-  ${nu > 0 ? `<div style="margin-top:14px"><b style="font-size:12.5px">Rincian Skor Uraian:</b><div class="uscore-grid">${Array.from({ length: nu }, (_, idx) => `<div class="uscore-card"><label>Uraian #${idx + 1}</label><b>${num(uScores[idx] ?? 0, 1)} / ${num(uKey?.[idx]?.skor ?? j.skor_uraian ?? 5, 1)}</b></div>`).join('')}</div></div>` : ''}`);
+  ${ni > 0 ? `<div style="margin-top:14px"><b style="font-size:12.5px">Rincian Skor Isian Singkat:</b><div class="uscore-grid">${Array.from({ length: ni }, (_, idx) => `<div class="uscore-card"><label>Isian #${idx + 1}</label><b>${num(iScores[idx] ?? j.skor_kosong_isian ?? 0, 1)} / ${num(iKey?.[idx]?.skor ?? j.skor_isian ?? 2, 1)}</b></div>`).join('')}</div></div>` : ''}
+  ${nu > 0 ? `<div style="margin-top:14px"><b style="font-size:12.5px">Rincian Skor Uraian:</b><div class="uscore-grid">${Array.from({ length: nu }, (_, idx) => `<div class="uscore-card"><label>Uraian #${idx + 1}</label><b>${num(uScores[idx] ?? j.skor_kosong_uraian ?? 0, 1)} / ${num(uKey?.[idx]?.skor ?? j.skor_uraian ?? 5, 1)}</b></div>`).join('')}</div></div>` : ''}`);
 }
 async function rkExport(kind) {
   const j = visJadwal().find(x => x.id === S.ui.rekap.j);
@@ -2433,103 +2573,56 @@ const ACT = {
   },
   umenu: () => { S.ui.menu = !S.ui.menu; render(); },
   more: () => openModal(`<div class="mh"><h3 style="margin:0">Menu Lainnya</h3><button class="btn sm ghost ico-b" data-act="closeModal">${ic('x', 16)}</button></div><div class="more">${myMenu().filter(x => !['dashboard', 'jadwal', 'scan', 'rekap'].includes(x.id)).map(x => `<button data-act="go" data-p="${x.id}">${ic(x.icon, 20)}${x.label}</button>`).join('')}<button data-act="notif">${ic('bell', 20)}Pemberitahuan</button><button data-act="logout" style="color:#BE123C">${ic('log-out', 20)}Keluar</button></div>`),
-  notif: () => { S.ui.menu = false; notif(); },
   lrole: d => { S.ui.lrole = d.r; render(); },
   qlogin: async d => {
     if (!IS_PREVIEW) return;
+    S.ui.lrole = d.r;
     const ok = await guard(async () => {
       if (d.r === 'admin') await loginAdmin(MEM.adminAuth.email, MEM.adminAuth.password);
       else await loginGuru('guru', 'guru123');
       await loadAll();
       return true;
-    }, 'Masuk Mode Preview…');
-    if (ok) { S.page = 'dashboard'; render(); }
+    }, 'Masuk mode preview…');
+    if (ok) render();
   },
   pg: d => { S.ui.pg[d.k] = +d.p; renderView(); },
+  notif: () => notif(),
   guruForm: d => guruForm(d.id),
   siswaForm: d => siswaForm(d.id),
   kelasForm: d => kelasForm(d.id),
   jadwalForm: d => jadwalForm(d.id),
   del: async d => {
-    const msg = {
-      guru: 'Hapus guru ini? Jadwal yang diampu tidak ikut terhapus.',
-      siswa: 'Hapus siswa ini beserta LJK dan nilainya?',
-      kelas: 'Hapus kelas ini?',
-      jadwal: 'Hapus jadwal ini beserta kunci jawaban, LJK siswa, dan nilainya?'
-    }[d.k];
-    if (d.k === 'kelas') {
-      const ns = D().siswa.filter(x => x.kelas_id === d.id).length, nj = D().jadwal.filter(x => x.kelas_id === d.id).length;
-      if (ns || nj) return toast(`Kelas masih dipakai ${ns} siswa dan ${nj} jadwal. Pindahkan atau hapus dulu.`, 'err', 5000);
-    }
-    if (!(await confirmBox(msg))) return;
+    if (!(await confirmBox('Hapus data ini?'))) return;
     const ok = await guard(async () => {
       await dbDelete(d.k, d.id);
-      await reload(['guru', 'kelas', 'siswa', 'jadwal', 'kunci', 'ljk', 'hasil']);
+      await loadAll();
       return true;
     }, 'Menghapus…');
-    if (ok) { toast('Data dihapus'); render(); }
+    if (ok) { toast('Terhapus'); render(); }
   },
-  tpl: async d => {
-    if (d.t === 'guru') {
-      await guard(async () => {
-        await loadScript(LIBS.xlsx);
-        const ws = XLSX.utils.aoa_to_sheet([
-          ['nip', 'nama', 'username', 'password'],
-          ['198001012005011001', 'Budi Santoso', 'budi', 'guru123']
-        ]);
-        ws['!cols'] = [{ wch: 22 }, { wch: 30 }, { wch: 18 }, { wch: 18 }];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Data Guru');
-        XLSX.writeFile(wb, 'template_guru.xlsx');
-      }, 'Menyiapkan template Excel…');
-    } else if (d.t === 'jadwal') {
-      await guard(async () => {
-        await loadScript(LIBS.xlsx);
-        const ws = XLSX.utils.aoa_to_sheet([
-          ['nama_ujian', 'jenis', 'kelas', 'guru', 'kkm', 'tanggal', 'jam_mulai', 'jam_selesai', 'jumlah_soal', 'jumlah_opsi', 'skor_benar', 'skor_salah', 'skor_kosong', 'jumlah_isian', 'skor_isian', 'jumlah_uraian', 'skor_uraian', 'status'],
-          ['UH Matematika Bab 3', 'UH', 'X IPA 1', 'guru', 75, todayISO(), '08:00', '09:30', 40, 5, 1, 0, 0, 3, 2, 2, 5, 'aktif']
-        ]);
-        ws['!cols'] = [
-          { wch: 26 }, { wch: 10 }, { wch: 14 }, { wch: 20 }, { wch: 8 },
-          { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 13 },
-          { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 10 }
-        ];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Jadwal Ujian');
-        XLSX.writeFile(wb, 'template_jadwal.xlsx');
-      }, 'Menyiapkan template Excel…');
-    } else {
-      await guard(async () => {
-        await loadScript(LIBS.xlsx);
-        const ws = XLSX.utils.aoa_to_sheet([
-          ['nis', 'nisn', 'nama', 'kelas', 'jk'],
-          ['2026001', '0071234501', 'Ahmad Rizky', 'X IPA 1', 'L']
-        ]);
-        ws['!cols'] = [{ wch: 14 }, { wch: 16 }, { wch: 30 }, { wch: 14 }, { wch: 8 }];
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Data Siswa');
-        XLSX.writeFile(wb, 'template_siswa.xlsx');
-      }, 'Menyiapkan template Excel…');
-    }
-  },
+  tpl: d => downloadTpl(d.t),
+
+  /* Aksi di dalam Modal Kunci & LJK */
   jdOpen: d => jdOpen(d.id),
   jdTab: d => { S.ui.jd.tab = d.t; S.ui.jd.editScoreLjkId = null; jdRender(); },
   jdPaket: d => { S.ui.jd.paket = d.p; jdRender(); },
   jdAddPaket: () => {
     const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), ps = Object.keys(jd.draft);
     const n = 'ABCD'.split('').find(x => !ps.includes(x));
+    if (!n) return;
     jd.draft[n] = Array(j.jumlah_soal).fill('');
-    jd.draftIsian[n] = normalizeList([], Number(j.jumlah_isian || 0), j.skor_isian ?? 2);
-    jd.draftUraian[n] = normalizeList([], Number(j.jumlah_uraian || 0), j.skor_uraian ?? 5);
+    jd.draftIsian[n] = normalizeList([], Number(j.jumlah_isian || 0), jd.skorIsianDef ?? j.skor_isian ?? 2);
+    jd.draftUraian[n] = normalizeList([], Number(j.jumlah_uraian || 0), jd.skorUraianDef ?? j.skor_uraian ?? 5);
     jd.paket = n;
     jdRender();
   },
   jdDelPaket: async () => {
-    const jd = S.ui.jd;
-    if (ljkOf(jd.id).some(l => l.paket === jd.paket)) return toast('Paket masih dipakai LJK siswa. Ubah paket siswa dulu.', 'err');
-    delete jd.draft[jd.paket];
-    delete jd.draftIsian[jd.paket];
-    delete jd.draftUraian[jd.paket];
+    const jd = S.ui.jd, p = jd.paket;
+    if (ljkOf(jd.id).some(l => l.paket === p)) return toast('Tidak bisa dihapus: paket dipakai oleh LJK siswa', 'err');
+    if (!(await confirmBox(`Hapus paket ${p}?`))) return;
+    delete jd.draft[p];
+    delete jd.draftIsian[p];
+    delete jd.draftUraian[p];
     jd.paket = Object.keys(jd.draft).sort()[0];
     jdRender();
   },
@@ -2537,41 +2630,70 @@ const ACT = {
     const jd = S.ui.jd, arr = jd.draft[jd.paket], q = +d.q;
     arr[q] = arr[q] === d.l ? '' : d.l;
     $$(`[data-act="jdKey"][data-q="${q}"]`).forEach(b => b.classList.toggle('on', b.dataset.l === arr[q]));
-    const j = D().jadwal.find(x => x.id === jd.id);
-    const cnt = $('#jdCount');
-    if (cnt) cnt.textContent = `${arr.filter(Boolean).length}/${j.jumlah_soal} terisi`;
+    const c = $('#jdCount');
+    if (c) c.textContent = `${arr.filter(Boolean).length}/${arr.length} terisi`;
   },
   jdPaste: () => {
-    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), raw = ($('#jdPaste').value || '').toUpperCase().replace(/[^A-E]/g, '');
-    if (!raw) return toast('Isi kunci dengan huruf A–E', 'err');
-    jd.draft[jd.paket] = Array.from({ length: j.jumlah_soal }, (_, i) => {
-      const c = raw[i] || '';
-      return LET.indexOf(c) < j.jumlah_opsi ? c : '';
-    });
+    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), v = ($('#jdPaste')?.value || '').toUpperCase().replace(/[^A-E]/g, '');
+    if (!v) return toast('Masukkan huruf A–' + LET[j.jumlah_opsi - 1], 'err');
+    jd.draft[jd.paket] = Array.from({ length: j.jumlah_soal }, (_, i) => LET.slice(0, j.jumlah_opsi).includes(v[i]) ? v[i] : '');
     jdRender();
   },
   jdSaveKey: async () => {
     const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id);
-    const ni = Number(j.jumlah_isian || 0);
-    const nu = Number(j.jumlah_uraian || 0);
-    const hasEmptyPg = Object.values(jd.draft).some(arr => arr.some(x => !x));
-    if (j.jumlah_soal > 0 && hasEmptyPg && !(await confirmBox('Masih ada nomor kunci PG yang kosong. Tetap simpan kunci jawaban?', 'Simpan'))) return;
     const ok = await guard(async () => {
-      for (const p of Object.keys(jd.draft)) {
-        const arr = jd.draft[p].slice(0, j.jumlah_soal);
-        while (arr.length < j.jumlah_soal) arr.push('');
-        const isianArr = normalizeList(jd.draftIsian[p], ni, j.skor_isian ?? 2);
-        const uraianArr = normalizeList(jd.draftUraian[p], nu, j.skor_uraian ?? 5);
-        const ex = D().kunci.find(x => x.jadwal_id === j.id && x.paket === p);
-        if (ex) await dbUpdate('kunci', ex.id, { jawaban: arr, isian: isianArr, uraian: uraianArr });
-        else await dbInsert('kunci', { jadwal_id: j.id, paket: p, jawaban: arr, isian: isianArr, uraian: uraianArr });
+      const defIsianSkor = Number(jd.skorIsianDef ?? j.skor_isian ?? 2);
+      const sSalahIsian = Number(jd.skorSalahIsian ?? j.skor_salah_isian ?? 0);
+      const sKosongIsian = Number(jd.skorKosongIsian ?? j.skor_kosong_isian ?? 0);
+      const defUraianSkor = Number(jd.skorUraianDef ?? j.skor_uraian ?? 5);
+      const sSalahUraian = Number(jd.skorSalahUraian ?? j.skor_salah_uraian ?? 0);
+      const sKosongUraian = Number(jd.skorKosongUraian ?? j.skor_kosong_uraian ?? 0);
+
+      await dbUpdate('jadwal', j.id, {
+        skor_isian: defIsianSkor,
+        skor_salah_isian: sSalahIsian,
+        skor_kosong_isian: sKosongIsian,
+        skor_uraian: defUraianSkor,
+        skor_salah_uraian: sSalahUraian,
+        skor_kosong_uraian: sKosongUraian
+      });
+      Object.assign(j, {
+        skor_isian: defIsianSkor,
+        skor_salah_isian: sSalahIsian,
+        skor_kosong_isian: sKosongIsian,
+        skor_uraian: defUraianSkor,
+        skor_salah_uraian: sSalahUraian,
+        skor_kosong_uraian: sKosongUraian
+      });
+
+      const old = D().kunci.filter(k => k.jadwal_id === j.id);
+      for (const k of old) if (!(k.paket in jd.draft)) await dbDelete('kunci', k.id);
+      for (const [p, jaw] of Object.entries(jd.draft)) {
+        const isianPayload = jd.draftIsian[p] || normalizeList([], Number(j.jumlah_isian || 0), defIsianSkor);
+        const uraianPayload = jd.draftUraian[p] || normalizeList([], Number(j.jumlah_uraian || 0), defUraianSkor);
+        const ex = old.find(k => k.paket === p);
+        if (ex) await dbUpdate('kunci', ex.id, { jawaban: jaw, isian: isianPayload, uraian: uraianPayload });
+        else await dbInsert('kunci', [{ jadwal_id: j.id, paket: p, jawaban: jaw, isian: isianPayload, uraian: uraianPayload }]);
       }
-      for (const ex of D().kunci.filter(x => x.jadwal_id === j.id && !(x.paket in jd.draft))) await dbDelete('kunci', ex.id);
-      await reload(['kunci']);
+      await reload(['jadwal', 'kunci']);
+      for (const h of hasilOf(j.id)) {
+        const l = D().ljk.find(x => x.id === h.ljk_id);
+        const k = kunciOf(j.id, l?.paket || 'A');
+        const ik = kunciIsianOf(j.id, l?.paket || 'A');
+        const uk = kunciUraianOf(j.id, l?.paket || 'A');
+        const iSc = h.nilai_isian || l?.nilai_isian || [];
+        const uSc = h.nilai_uraian || l?.nilai_uraian || [];
+        if (k.length || Number(j.jumlah_isian || 0) > 0 || Number(j.jumlah_uraian || 0) > 0) {
+          await dbUpdate('hasil', h.id, scoreAnswers(h.jawaban || [], k, j, iSc, ik, uSc, uk));
+        }
+      }
+      await reload(['hasil']);
       return true;
-    }, 'Menyimpan kunci…');
-    if (ok) toast('Kunci jawaban (PG, Isian & Uraian) tersimpan');
+    }, 'Menyimpan kunci jawaban…');
+    if (ok) { toast('Kunci PG, Isian & Uraian tersimpan'); renderView(); }
   },
+
+  /* Input Skor Isian & Uraian pada Tab LJK Setiap Siswa */
   jdEditScore: d => {
     S.ui.jd.editScoreLjkId = d.id;
     S.ui.jd.editScoreKind = d.kind || 'isian';
@@ -2581,73 +2703,112 @@ const ACT = {
     S.ui.jd.editScoreLjkId = null;
     jdRender();
   },
+  jdSetScorePreset: d => {
+    const inp = $(`[data-uscore="${d.i}"]`);
+    if (inp) {
+      inp.value = d.v;
+      const card = inp.closest('.uscore-card');
+      if (card) {
+        $$('.isian-status-row button', card).forEach(b => {
+          b.className = '';
+          if (b.dataset.v === d.v) {
+            if (b.textContent === 'Benar') b.classList.add('on-b');
+            else if (b.textContent === 'Salah') b.classList.add('on-s');
+            else b.classList.add('on-k');
+          }
+        });
+      }
+    }
+  },
   jdSaveScore: async () => {
     const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id);
     const l = D().ljk.find(x => x.id === jd.editScoreLjkId);
-    if (!l || !j) return;
+    if (!j || !l) return;
     const isKindIsian = jd.editScoreKind === 'isian';
     const count = isKindIsian ? Number(j.jumlah_isian || 0) : Number(j.jumlah_uraian || 0);
     const kList = isKindIsian ? kunciIsianOf(j.id, l.paket) : kunciUraianOf(j.id, l.paket);
     const defSkor = isKindIsian ? (j.skor_isian ?? 2) : (j.skor_uraian ?? 5);
-    const scores = Array.from({ length: count }, (_, idx) => {
+    const sSalah = Number(isKindIsian ? (j.skor_salah_isian ?? 0) : (j.skor_salah_uraian ?? 0));
+    const sKosong = Number(isKindIsian ? (j.skor_kosong_isian ?? 0) : (j.skor_kosong_uraian ?? 0));
+    const minAllowed = Math.min(0, sSalah, sKosong);
+    const newScores = Array.from({ length: count }, (_, idx) => {
       const inp = $(`[data-uscore="${idx}"]`);
       const maxS = Number(kList?.[idx]?.skor ?? defSkor);
-      const val = Math.max(0, Math.min(maxS, Number(inp?.value || 0)));
-      return isNaN(val) ? 0 : val;
+      const v = Math.max(minAllowed, Math.min(maxS, Number(inp?.value || 0)));
+      return Math.round(v * 100) / 100;
     });
-
-    const nextIsian = isKindIsian ? scores : (l.nilai_isian || []);
-    const nextUraian = isKindIsian ? (l.nilai_uraian || []) : scores;
-
     const ok = await guard(async () => {
-      await dbUpdate('ljk', l.id, { nilai_isian: nextIsian, nilai_uraian: nextUraian });
-      const h = D().hasil.find(x => x.ljk_id === l.id);
-      if (h) {
-        const key = kunciOf(j.id, l.paket);
-        const iKey = kunciIsianOf(j.id, l.paket);
-        const uKey = kunciUraianOf(j.id, l.paket);
-        const sc = scoreAnswers(h.jawaban || [], key, j, nextIsian, iKey, nextUraian, uKey);
-        await dbUpdate('hasil', h.id, { nilai_isian: nextIsian, nilai_uraian: nextUraian, ...sc });
+      const patch = isKindIsian ? { nilai_isian: newScores } : { nilai_uraian: newScores };
+      await dbUpdate('ljk', l.id, patch);
+      const ex = D().hasil.find(h => h.ljk_id === l.id);
+      const iScores = isKindIsian ? newScores : (ex?.nilai_isian || l.nilai_isian || []);
+      const uScores = !isKindIsian ? newScores : (ex?.nilai_uraian || l.nilai_uraian || []);
+      const key = kunciOf(j.id, l.paket);
+      const ik = kunciIsianOf(j.id, l.paket);
+      const uk = kunciUraianOf(j.id, l.paket);
+      if (ex) {
+        const sc = scoreAnswers(ex.jawaban || [], key, j, iScores, ik, uScores, uk);
+        await dbUpdate('hasil', ex.id, { ...patch, ...sc });
+      } else if (Number(j.jumlah_soal || 0) === 0 && (Number(j.jumlah_isian || 0) > 0 || Number(j.jumlah_uraian || 0) > 0)) {
+        const sc = scoreAnswers([], [], j, iScores, ik, uScores, uk);
+        await dbInsert('hasil', [{
+          ljk_id: l.id,
+          jadwal_id: j.id,
+          siswa_id: l.siswa_id,
+          jawaban: [],
+          nilai_isian: iScores,
+          nilai_uraian: uScores,
+          ...sc,
+          scanned_by: S.user.nama,
+          scanned_at: new Date().toISOString()
+        }]);
       }
       await reload(['ljk', 'hasil']);
       return true;
     }, `Menyimpan skor ${isKindIsian ? 'isian' : 'uraian'}…`);
     if (ok) {
-      S.ui.jd.editScoreLjkId = null;
-      toast(`Skor ${isKindIsian ? 'isian' : 'uraian'} tersimpan & nilai akhir diperbarui`);
-      render();
+      toast(`Skor ${isKindIsian ? 'isian' : 'uraian'} disimpan`);
+      jd.editScoreLjkId = null;
       jdRender();
+      renderView();
     }
   },
+
   jdGen: async () => {
     const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), ps = Object.keys(jd.draft).sort();
-    const have = new Set(ljkOf(j.id).map(l => l.siswa_id)), sis = D().siswa.filter(s => s.kelas_id === j.kelas_id && s.aktif !== false && !have.has(s.id)).sort((a, b) => a.nama.localeCompare(b.nama));
-    let no = Math.max(0, ...ljkOf(j.id).map(l => l.nomor_ljk || 0));
-    const used = new Set(D().ljk.map(l => l.kode_qr));
-    const rows = sis.map((s, i) => {
-      let kode;
-      do { kode = genKode(); } while (used.has(kode));
-      used.add(kode);
-      return {
-        jadwal_id: j.id,
-        siswa_id: s.id,
-        paket: jd.pola === 'alt' ? ps[i % ps.length] : jd.pola === 'rand' ? ps[Math.floor(Math.random() * ps.length)] : ps[0],
-        nomor_ljk: ++no,
-        kode_qr: kode,
-        nilai_isian: [],
-        nilai_uraian: []
-      };
-    });
-    const ok = await guard(async () => { await dbInsert('ljk', rows); await reload(['ljk']); return true; }, 'Membuat LJK…');
-    if (ok) { toast(`${rows.length} LJK dibuat`); render(); jdRender(); }
+    const ex = ljkOf(j.id), have = new Set(ex.map(l => l.siswa_id));
+    const list = D().siswa.filter(s => s.kelas_id === j.kelas_id && s.aktif !== false && !have.has(s.id)).sort((a, b) => a.nama.localeCompare(b.nama));
+    if (!list.length) return;
+    let no = ex.reduce((m, l) => Math.max(m, l.nomor_ljk || 0), 0);
+    const rows = list.map((s, i) => ({
+      jadwal_id: j.id,
+      siswa_id: s.id,
+      paket: jd.pola === 'first' ? ps[0] : jd.pola === 'rand' ? ps[Math.floor(Math.random() * ps.length)] : ps[(ex.length + i) % ps.length],
+      nomor_ljk: ++no,
+      kode_qr: genKode(),
+      nilai_isian: [],
+      nilai_uraian: []
+    }));
+    const ok = await guard(async () => {
+      await dbInsert('ljk', rows);
+      await reload(['ljk']);
+      return true;
+    }, 'Membuat LJK…');
+    if (ok) { toast(`${rows.length} LJK dibuat`); jdRender(); renderView(); }
   },
   jdDelLjk: async d => {
     if (!(await confirmBox('Hapus LJK siswa ini?'))) return;
-    const ok = await guard(async () => { await dbDelete('ljk', d.id); await reload(['ljk', 'hasil']); return true; }, 'Menghapus…');
-    if (ok) { render(); jdRender(); }
+    const ok = await guard(async () => {
+      await dbDelete('ljk', d.id);
+      await reload(['ljk', 'hasil']);
+      return true;
+    }, 'Menghapus…');
+    if (ok) { jdRender(); renderView(); }
   },
-  jdPrint: d => printLJK(D().ljk.filter(x => x.id === d.id)),
-  jdPrintAll: () => printLJK(ljkOf(S.ui.jd.id).sort((a, b) => a.nomor_ljk - b.nomor_ljk)),
+  jdPrint: d => printLJK(D().ljk.filter(l => l.id === d.id)),
+  jdPrintAll: () => printLJK(ljkOf(S.ui.jd.id).slice().sort((a, b) => a.nomor_ljk - b.nomor_ljk)),
+
+  /* Scan LJK */
   scanMode: d => { stopCam(); S.ui.scanMode = d.m; renderView(); },
   camStart: () => startCam(),
   camSnap: () => snap(),
@@ -2657,258 +2818,34 @@ const ACT = {
     if (b) b.textContent = S.ui.autoCap ? 'Auto-ambil: ON' : 'Auto-ambil: OFF';
   },
   simScan: () => simulateScan(),
-  scanCancel: () => { S.scanR = null; LIVE.cool = Date.now() + 1800; LIVE.stable = 0; renderResult(); },
+  scanCancel: () => {
+    S.scanR = null;
+    LIVE.cool = Date.now() + 2000;
+    LIVE.stable = 0;
+    renderResult();
+  },
   scanSave: () => saveResult(),
-  rkMode: d => { S.ui.rekap.mode = d.m; S.ui.rekap.kelas = ''; renderView(); },
+  scanSetIsianPreset: d => {
+    if (!S.scanR) return;
+    const idx = +d.i;
+    S.scanR.isianScores[idx] = Number(d.v);
+    renderResult();
+  },
+  scanSetUraianPreset: d => {
+    if (!S.scanR) return;
+    const idx = +d.i;
+    S.scanR.uraianScores[idx] = Number(d.v);
+    renderResult();
+  },
+
+  /* Rekap */
+  rkMode: d => { S.ui.rekap.mode = d.m; S.ui.pg.rekap = 1; renderView(); },
   rkDetail: d => rkDetail(d.id),
   rkXlsx: () => rkExport('xlsx'),
-  rkPrint: () => rkExport('pdf')
+  rkPrint: () => rkExport('print')
 };
 
-/* ---------- Form Submissions ---------- */
-async function onSubmit(form) {
-  const f = Object.fromEntries(new FormData(form));
-  const kind = form.dataset.form;
-  if (kind === 'login') {
-    const ok = await guard(async () => {
-      if (S.ui.lrole === 'admin') await loginAdmin(f.u, f.p);
-      else await loginGuru(f.u, f.p);
-      await loadAll();
-      return true;
-    }, 'Masuk…');
-    if (ok) { S.page = 'dashboard'; render(); }
-    return;
-  }
-  if (kind === 'guru') {
-    const row = { nip: f.nip.trim(), nama: f.nama.trim(), username: f.username.trim(), aktif: f.aktif === '1' };
-    if (f.password) row.password = f.password;
-    const ok = await guard(async () => {
-      if (f.id) await dbUpdate('guru', f.id, row);
-      else await dbInsert('guru', row);
-      await reload(['guru']);
-      return true;
-    }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Data guru disimpan'); renderView(); }
-    return;
-  }
-  if (kind === 'siswa') {
-    const row = { nis: f.nis.trim(), nisn: f.nisn.trim(), nama: f.nama.trim(), kelas_id: f.kelas_id, jenis_kelamin: f.jenis_kelamin, aktif: f.aktif === '1' };
-    const ok = await guard(async () => {
-      if (f.id) await dbUpdate('siswa', f.id, row);
-      else await dbInsert('siswa', row);
-      await reload(['siswa']);
-      return true;
-    }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Data siswa disimpan'); renderView(); }
-    return;
-  }
-  if (kind === 'kelas') {
-    const row = { nama: f.nama.trim(), keterangan: f.keterangan.trim() };
-    const ok = await guard(async () => {
-      if (f.id) await dbUpdate('kelas', f.id, row);
-      else {
-        const res = await dbInsert('kelas', row);
-        const sel = $('[data-form="siswa"] [name="kelas_id"],[data-form="jadwal"] [name="kelas_id"]');
-        if (sel && res[0]) {
-          await reload(['kelas']);
-          sel.innerHTML += `<option value="${res[0].id}" selected>${esc(res[0].nama)}</option>`;
-          closeModal();
-          toast('Kelas ditambahkan');
-          return 'keep';
-        }
-      }
-      await reload(['kelas', 'siswa', 'jadwal']);
-      return true;
-    }, 'Menyimpan…');
-    if (ok === true) { closeModal(); toast('Data kelas disimpan'); renderView(); }
-    return;
-  }
-  if (kind === 'jadwal') {
-    const row = {
-      nama_ujian: f.nama_ujian.trim(),
-      jenis: f.jenis,
-      guru_id: f.guru_id,
-      kelas_id: f.kelas_id,
-      kkm: +f.kkm,
-      tanggal: f.tanggal || null,
-      jam_mulai: f.jam_mulai || null,
-      jam_selesai: f.jam_selesai || null,
-      jumlah_soal: +f.jumlah_soal,
-      jumlah_opsi: +f.jumlah_opsi,
-      skor_benar: +f.skor_benar,
-      skor_salah: +f.skor_salah,
-      skor_kosong: +f.skor_kosong,
-      jumlah_isian: Math.max(0, Math.min(20, +(f.jumlah_isian || 0))),
-      skor_isian: Math.max(0, +(f.skor_isian ?? 2)),
-      jumlah_uraian: Math.max(0, Math.min(20, +(f.jumlah_uraian || 0))),
-      skor_uraian: Math.max(0, +(f.skor_uraian ?? 5)),
-      status: f.status
-    };
-    const ok = await guard(async () => {
-      if (f.id) {
-        await dbUpdate('jadwal', f.id, row);
-        for (const k of D().kunci.filter(x => x.jadwal_id === f.id)) {
-          const a = (k.jawaban || []).slice(0, row.jumlah_soal);
-          while (a.length < row.jumlah_soal) a.push('');
-          const isianArr = normalizeList(k.isian, row.jumlah_isian, row.skor_isian);
-          const uraianArr = normalizeList(k.uraian, row.jumlah_uraian, row.skor_uraian);
-          await dbUpdate('kunci', k.id, { jawaban: a, isian: isianArr, uraian: uraianArr });
-        }
-      } else await dbInsert('jadwal', row);
-      await reload(['jadwal', 'kunci']);
-      return true;
-    }, 'Menyimpan…');
-    if (ok) { closeModal(); toast('Jadwal disimpan'); renderView(); }
-    return;
-  }
-  if (kind === 'settings') {
-    const patch = {
-      nama_sekolah: f.nama_sekolah.trim(),
-      npsn: f.npsn.trim(),
-      kota: f.kota.trim(),
-      alamat: f.alamat.trim(),
-      tahun_ajaran: f.tahun_ajaran.trim(),
-      semester: f.semester,
-      kepala_sekolah: f.kepala_sekolah.trim(),
-      nip_kepala: f.nip_kepala.trim(),
-      kkm_default: +f.kkm_default,
-      logo: f.logo.trim()
-    };
-    const ok = await guard(async () => {
-      await dbUpdate('settings', D().settings.id || 'default', patch);
-      await reload(['settings']);
-      return true;
-    }, 'Menyimpan…');
-    if (ok) { toast('Pengaturan tersimpan'); renderView(); }
-  }
-}
-
-/* ---------- Impor Excel (.xlsx / .xls / .csv) ---------- */
-const str = v => String(v ?? '').trim();
-function normTime(v) {
-  if (v === '' || v == null) return null;
-  if (typeof v === 'number') {
-    const m = Math.round((v % 1) * 1440);
-    return pad(Math.floor(m / 60) % 24, 2) + ':' + pad(m % 60, 2);
-  }
-  const m = String(v).trim().match(/^(\d{1,2})[:.](\d{2})/);
-  return m ? pad(+m[1], 2) + ':' + m[2] : null;
-}
-function normDate(v) {
-  if (v === '' || v == null) return null;
-  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
-  if (typeof v === 'number') {
-    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
-    return isNaN(d) ? null : d.toISOString().slice(0, 10);
-  }
-  const s = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  return m ? `${m[3]}-${pad(+m[2], 2)}-${pad(+m[1], 2)}` : null;
-}
-async function importExcel(file, kind) {
-  if (!file) return;
-  await guard(async () => {
-    await loadScript(LIBS.xlsx);
-    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-    if (!rows.length) { toast('File Excel kosong', 'err'); return; }
-    const norm = r => {
-      const o = {};
-      Object.keys(r).forEach(k => o[k.toLowerCase().trim()] = r[k]);
-      return o;
-    };
-    const ns = rows.map(norm);
-    if (kind === 'guru') {
-      const seen = new Set(D().guru.map(g => g.username.toLowerCase()));
-      const ins = [];
-      let skip = 0;
-      ns.forEach(r => {
-        const nama = str(r.nama), u = str(r.username), p = str(r.password);
-        if (!nama || !u || !p || seen.has(u.toLowerCase())) { skip++; return; }
-        seen.add(u.toLowerCase());
-        ins.push({ nip: str(r.nip), nama, username: u, password: p, aktif: true });
-      });
-      if (ins.length) await dbInsert('guru', ins);
-      await reload(['guru']);
-      toast(`${ins.length} guru diimpor${skip ? `, ${skip} dilewati (duplikat / belum lengkap)` : ''}`);
-    } else if (kind === 'jadwal') {
-      let kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      const gmap = new Map();
-      D().guru.forEach(g => {
-        gmap.set(g.username.toLowerCase(), g.id);
-        gmap.set(g.nama.toLowerCase(), g.id);
-        if (g.nip) gmap.set(String(g.nip).toLowerCase(), g.id);
-      });
-      const needKelas = [...new Set(ns.map(r => str(r.kelas)).filter(k => k && !kmap.has(k.toLowerCase())))];
-      if (needKelas.length) {
-        await dbInsert('kelas', needKelas.map(nama => ({ nama, keterangan: '' })));
-        await reload(['kelas']);
-        kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      }
-      const defKkm = D().settings.kkm_default ?? 75;
-      const ins = [];
-      let skip = 0;
-      ns.forEach(r => {
-        const nama = str(r.nama_ujian || r.nama || r.ujian), kn = str(r.kelas), kid = kmap.get(kn.toLowerCase());
-        const gk = str(r.guru || r.username || r.username_guru || r.nip);
-        const gid = isAdmin() ? gmap.get(gk.toLowerCase()) : S.user.id;
-        const jml = +(r.jumlah_soal || 40);
-        if (!nama || !kid || !gid || jml < 0 || jml > 50) { skip++; return; }
-        const jenisRaw = str(r.jenis).toUpperCase();
-        const jenis = ['UH', 'SAS', 'UAS', 'TRYOUT', 'LAINNYA'].includes(jenisRaw) ? (jenisRaw === 'TRYOUT' ? 'Tryout' : jenisRaw === 'LAINNYA' ? 'Lainnya' : jenisRaw) : 'UH';
-        ins.push({
-          nama_ujian: nama,
-          jenis,
-          guru_id: gid,
-          kelas_id: kid,
-          kkm: r.kkm !== '' ? +r.kkm : defKkm,
-          tanggal: normDate(r.tanggal),
-          jam_mulai: normTime(r.jam_mulai),
-          jam_selesai: normTime(r.jam_selesai),
-          jumlah_soal: jml,
-          jumlah_opsi: +r.jumlah_opsi === 4 ? 4 : 5,
-          skor_benar: r.skor_benar !== '' ? +r.skor_benar : 1,
-          skor_salah: r.skor_salah !== '' ? +r.skor_salah : 0,
-          skor_kosong: r.skor_kosong !== '' ? +r.skor_kosong : 0,
-          jumlah_isian: r.jumlah_isian !== '' ? Math.max(0, Math.min(20, +r.jumlah_isian)) : 0,
-          skor_isian: r.skor_isian !== '' ? Math.max(0, +r.skor_isian) : 2,
-          jumlah_uraian: r.jumlah_uraian !== '' ? Math.max(0, Math.min(20, +r.jumlah_uraian)) : 0,
-          skor_uraian: r.skor_uraian !== '' ? Math.max(0, +r.skor_uraian) : 5,
-          status: str(r.status).toLowerCase() === 'selesai' ? 'selesai' : 'aktif'
-        });
-      });
-      if (ins.length) await dbInsert('jadwal', ins);
-      await reload(['jadwal']);
-      toast(`${ins.length} jadwal diimpor${skip ? `, ${skip} dilewati (kelas/guru tidak ditemukan / data tidak lengkap)` : ''}`);
-    } else {
-      let kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      const needKelas = [...new Set(ns.map(r => str(r.kelas)).filter(k => k && !kmap.has(k.toLowerCase())))];
-      if (needKelas.length) {
-        await dbInsert('kelas', needKelas.map(nama => ({ nama, keterangan: '' })));
-        await reload(['kelas']);
-        kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      }
-      const seen = new Set(D().siswa.map(s => s.nis.toLowerCase()));
-      const ins = [];
-      let skip = 0;
-      ns.forEach(r => {
-        const nis = str(r.nis), nama = str(r.nama), kn = str(r.kelas), kid = kmap.get(kn.toLowerCase());
-        if (!nis || !nama || !kid || seen.has(nis.toLowerCase())) { skip++; return; }
-        seen.add(nis.toLowerCase());
-        const jk = str(r.jk || r.jenis_kelamin).toUpperCase().startsWith('P') ? 'P' : 'L';
-        ins.push({ nis, nisn: str(r.nisn), nama, kelas_id: kid, jenis_kelamin: jk, aktif: true });
-      });
-      if (ins.length) await dbInsert('siswa', ins);
-      await reload(['siswa']);
-      toast(`${ins.length} siswa diimpor${skip ? `, ${skip} dilewati (duplikat / belum lengkap)` : ''}`);
-    }
-    renderView();
-  }, 'Mengimpor…');
-}
-
-/* ---------- Event Listeners ---------- */
-document.addEventListener('click', e => {
+$('#ljkApp').addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b) {
     if (S.ui.menu && !e.target.closest('.tr')) { S.ui.menu = false; render(); }
@@ -2917,115 +2854,381 @@ document.addEventListener('click', e => {
   e.preventDefault();
   ACT[b.dataset.act]?.(b.dataset);
 });
-document.addEventListener('submit', e => {
-  if (e.target.matches('[data-form]')) { e.preventDefault(); onSubmit(e.target); }
+
+$('#ljkApp').addEventListener('change', async e => {
+  const el = e.target, b = el.dataset.bind;
+  if (!b) return;
+  if (b === 'dashJ') { S.ui.dashJ = el.value; renderView(); }
+  else if (b === 'kelasF') { S.ui.kelasF = el.value; S.ui.pg.siswa = 1; renderView(); }
+  else if (b === 'jdPola') S.ui.jd.pola = el.value;
+  else if (b === 'jdSkorBenarIsian') {
+    const jd = S.ui.jd;
+    const j = D().jadwal.find(x => x.id === jd.id);
+    const val = Math.max(0, Number(el.value || 0));
+    jd.skorIsianDef = val;
+    const list = jd.draftIsian[jd.paket] || [];
+    list.forEach(item => { item.skor = val; });
+    jdRender();
+  }
+  else if (b === 'jdSkorSalahIsian') {
+    S.ui.jd.skorSalahIsian = Number(el.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdSkorKosongIsian') {
+    S.ui.jd.skorKosongIsian = Number(el.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdIsianSkor') {
+    const jd = S.ui.jd;
+    const idx = +el.dataset.i;
+    if (jd.draftIsian[jd.paket]?.[idx]) {
+      jd.draftIsian[jd.paket][idx].skor = Math.max(0, Number(el.value || 0));
+    }
+    jdRender();
+  }
+  else if (b === 'jdSkorBenarUraian') {
+    const jd = S.ui.jd;
+    const j = D().jadwal.find(x => x.id === jd.id);
+    const val = Math.max(0, Number(el.value || 0));
+    jd.skorUraianDef = val;
+    const list = jd.draftUraian[jd.paket] || [];
+    list.forEach(item => { item.skor = val; });
+    jdRender();
+  }
+  else if (b === 'jdSkorSalahUraian') {
+    S.ui.jd.skorSalahUraian = Number(el.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdSkorKosongUraian') {
+    S.ui.jd.skorKosongUraian = Number(el.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdUraianSkor') {
+    const jd = S.ui.jd;
+    const idx = +el.dataset.i;
+    if (jd.draftUraian[jd.paket]?.[idx]) {
+      jd.draftUraian[jd.paket][idx].skor = Math.max(0, Number(el.value || 0));
+    }
+    jdRender();
+  }
+  else if (b === 'ljkPaket') {
+    await guard(async () => {
+      await dbUpdate('ljk', el.dataset.id, { paket: el.value });
+      await reload(['ljk']);
+    });
+    toast('Paket diperbarui');
+  }
+  else if (b === 'scanJ') { S.ui.scanJ = el.value; S.scanR = null; renderView(); }
+  else if (b === 'scanFile') { handleFile(el.files[0]); el.value = ''; }
+  else if (b === 'scanLjk') {
+    const l = D().ljk.find(x => x.id === el.value) || null;
+    S.scanR.ljk = l;
+    S.scanR.key = l ? kunciOf(S.ui.scanJ, l.paket) : null;
+    S.scanR.isianKey = l ? kunciIsianOf(S.ui.scanJ, l.paket) : [];
+    S.scanR.uraianKey = l ? kunciUraianOf(S.ui.scanJ, l.paket) : [];
+    renderResult();
+  }
+  else if (b === 'ans') { S.scanR.answers[+el.dataset.q] = el.value; refreshResult(); }
+  else if (b === 'scanIsian') {
+    const idx = +el.dataset.i;
+    const j = scanJ();
+    const maxS = Number(S.scanR.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
+    const minS = Math.min(0, Number(j.skor_salah_isian ?? 0), Number(j.skor_kosong_isian ?? 0));
+    S.scanR.isianScores[idx] = Math.max(minS, Math.min(maxS, Number(el.value || 0)));
+    refreshResult();
+  }
+  else if (b === 'scanUraian') {
+    const idx = +el.dataset.i;
+    const j = scanJ();
+    const maxS = Number(S.scanR.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
+    const minS = Math.min(0, Number(j.skor_salah_uraian ?? 0), Number(j.skor_kosong_uraian ?? 0));
+    S.scanR.uraianScores[idx] = Math.max(minS, Math.min(maxS, Number(el.value || 0)));
+    refreshResult();
+  }
+  else if (b === 'rkJ') { S.ui.rekap.j = el.value; S.ui.rekap.kelas = ''; S.ui.pg.rekap = 1; renderView(); }
+  else if (b === 'rkKelas') { S.ui.rekap.kelas = el.value; S.ui.rekap.siswa = ''; S.ui.pg.rekap = 1; renderView(); }
+  else if (b === 'rkSiswa') { S.ui.rekap.siswa = el.value; renderView(); }
+  else if (b === 'excel') { await importExcel(el.dataset.t, el.files[0]); el.value = ''; }
 });
-document.addEventListener('input', e => {
+
+$('#ljkApp').addEventListener('input', e => {
   if (e.target.id === 'gSearch') {
     S.q = e.target.value;
     S.ui.pg = {};
     renderView();
-    return;
-  }
-  if (e.target.dataset.bind === 'jdIsianText') {
+  } else if (e.target.dataset.bind === 'jdIsianText') {
     const jd = S.ui.jd;
-    if (jd?.draftIsian?.[jd.paket]?.[+e.target.dataset.i]) {
-      jd.draftIsian[jd.paket][+e.target.dataset.i].teks = e.target.value;
+    const idx = +e.target.dataset.i;
+    if (jd?.draftIsian?.[jd.paket]?.[idx]) {
+      jd.draftIsian[jd.paket][idx].teks = e.target.value;
     }
-  }
-  if (e.target.dataset.bind === 'jdIsianSkor') {
+  } else if (e.target.dataset.bind === 'jdUraianText') {
     const jd = S.ui.jd;
-    if (jd?.draftIsian?.[jd.paket]?.[+e.target.dataset.i]) {
-      jd.draftIsian[jd.paket][+e.target.dataset.i].skor = Math.max(0, Number(e.target.value || 0));
+    const idx = +e.target.dataset.i;
+    if (jd?.draftUraian?.[jd.paket]?.[idx]) {
+      jd.draftUraian[jd.paket][idx].teks = e.target.value;
     }
-  }
-  if (e.target.dataset.bind === 'jdUraianText') {
-    const jd = S.ui.jd;
-    if (jd?.draftUraian?.[jd.paket]?.[+e.target.dataset.i]) {
-      jd.draftUraian[jd.paket][+e.target.dataset.i].teks = e.target.value;
-    }
-  }
-  if (e.target.dataset.bind === 'jdUraianSkor') {
-    const jd = S.ui.jd;
-    if (jd?.draftUraian?.[jd.paket]?.[+e.target.dataset.i]) {
-      jd.draftUraian[jd.paket][+e.target.dataset.i].skor = Math.max(0, Number(e.target.value || 0));
-    }
-  }
-  if (e.target.dataset.bind === 'scanIsian') {
-    const j = scanJ(), r = S.scanR;
-    if (j && r) {
-      const idx = +e.target.dataset.i;
-      const maxS = Number(r.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
-      const val = Math.max(0, Math.min(maxS, Number(e.target.value || 0)));
-      r.isianScores[idx] = isNaN(val) ? 0 : val;
-      refreshResult();
-    }
-  }
-  if (e.target.dataset.bind === 'scanUraian') {
-    const j = scanJ(), r = S.scanR;
-    if (j && r) {
-      const idx = +e.target.dataset.i;
-      const maxS = Number(r.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
-      const val = Math.max(0, Math.min(maxS, Number(e.target.value || 0)));
-      r.uraianScores[idx] = isNaN(val) ? 0 : val;
-      refreshResult();
-    }
-  }
-});
-document.addEventListener('change', async e => {
-  const b = e.target.dataset.bind;
-  if (!b) return;
-  if (b === 'kelasF') { S.ui.kelasF = e.target.value; S.ui.pg.siswa = 1; renderView(); }
-  if (b === 'dashJ') { S.ui.dashJ = e.target.value; renderView(); }
-  if (b === 'rkJ') { S.ui.rekap.j = e.target.value; S.ui.rekap.kelas = ''; S.ui.pg.rekap = 1; renderView(); }
-  if (b === 'rkKelas') { S.ui.rekap.kelas = e.target.value; S.ui.rekap.siswa = ''; S.ui.pg.rekap = 1; renderView(); }
-  if (b === 'rkSiswa') { S.ui.rekap.siswa = e.target.value; renderView(); }
-  if (b === 'scanJ') { S.ui.scanJ = e.target.value; S.scanR = null; renderView(); }
-  if (b === 'scanFile') { handleFile(e.target.files[0]); e.target.value = ''; }
-  if (b === 'scanLjk') {
-    const l = D().ljk.find(x => x.id === e.target.value) || null;
-    S.scanR.ljk = l;
-    setResult(S.scanR);
-  }
-  if (b === 'ans') { S.scanR.answers[+e.target.dataset.q] = e.target.value; refreshResult(); }
-  if (b === 'excel') { await importExcel(e.target.files[0], e.target.dataset.t); e.target.value = ''; }
-  if (b === 'jdPola') { S.ui.jd.pola = e.target.value; }
-  if (b === 'ljkPaket') {
-    const l = D().ljk.find(x => x.id === e.target.dataset.id);
-    if (l && D().hasil.some(h => h.ljk_id === l.id)) toast('Perhatian: LJK ini sudah discan. Scan ulang agar nilainya memakai paket baru.', 'err', 4500);
-    await guard(async () => { await dbUpdate('ljk', l.id, { paket: e.target.value }); await reload(['ljk']); return true; });
-    jdRender();
   }
 });
 
-/* ===================== BOOTSTRAP APLIKASI ===================== */
-(async function init() {
+$('#ljkApp').addEventListener('submit', async e => {
+  const f = e.target;
+  if (!f.dataset.form) return;
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(f)), t = f.dataset.form;
+
+  if (t === 'login') {
+    const ok = await guard(async () => {
+      if (S.ui.lrole === 'admin') await loginAdmin(fd.u.trim(), fd.p);
+      else await loginGuru(fd.u.trim(), fd.p);
+      await loadAll();
+      return true;
+    }, 'Memeriksa akun…');
+    if (ok) render();
+  }
+  else if (t === 'guru') {
+    const row = { nip: fd.nip.trim(), nama: fd.nama.trim(), username: fd.username.trim(), aktif: fd.aktif === '1' };
+    if (fd.password) row.password = fd.password;
+    const ok = await guard(async () => {
+      if (fd.id) await dbUpdate('guru', fd.id, row);
+      else await dbInsert('guru', [row]);
+      await reload(['guru']);
+      return true;
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); toast('Guru tersimpan'); renderView(); }
+  }
+  else if (t === 'siswa') {
+    if (!fd.kelas_id) return toast('Pilih kelas dulu', 'err');
+    const row = { nis: fd.nis.trim(), nisn: fd.nisn.trim(), nama: fd.nama.trim(), kelas_id: fd.kelas_id, jenis_kelamin: fd.jenis_kelamin, aktif: fd.aktif === '1' };
+    const ok = await guard(async () => {
+      if (fd.id) await dbUpdate('siswa', fd.id, row);
+      else await dbInsert('siswa', [row]);
+      await reload(['siswa']);
+      return true;
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); toast('Siswa tersimpan'); renderView(); }
+  }
+  else if (t === 'kelas') {
+    const row = { nama: fd.nama.trim(), keterangan: fd.keterangan.trim() };
+    const ok = await guard(async () => {
+      if (fd.id) await dbUpdate('kelas', fd.id, row);
+      else await dbInsert('kelas', [row]);
+      await reload(['kelas', 'siswa', 'jadwal']);
+      return true;
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); toast('Kelas tersimpan'); renderView(); }
+  }
+  else if (t === 'jadwal') {
+    if (!fd.guru_id) return toast('Pilih guru dulu', 'err');
+    if (!fd.kelas_id) return toast('Pilih kelas dulu', 'err');
+    const nPg = Math.max(0, Math.min(50, +fd.jumlah_soal || 0));
+    const nIsian = Math.max(0, Math.min(20, +fd.jumlah_isian || 0));
+    const nUraian = Math.max(0, Math.min(20, +fd.jumlah_uraian || 0));
+    if (nPg === 0 && nIsian === 0 && nUraian === 0) return toast('Minimal harus ada 1 soal (PG, Isian, atau Uraian)', 'err');
+    const row = {
+      nama_ujian: fd.nama_ujian.trim(),
+      jenis: fd.jenis,
+      guru_id: fd.guru_id,
+      kelas_id: fd.kelas_id,
+      kkm: +fd.kkm,
+      tanggal: fd.tanggal || null,
+      jam_mulai: fd.jam_mulai || null,
+      jam_selesai: fd.jam_selesai || null,
+      jumlah_soal: nPg,
+      jumlah_opsi: +fd.jumlah_opsi,
+      skor_benar: +fd.skor_benar,
+      skor_salah: +fd.skor_salah,
+      skor_kosong: +fd.skor_kosong,
+      jumlah_isian: nIsian,
+      skor_isian: +fd.skor_isian || 2,
+      skor_salah_isian: +fd.skor_salah_isian || 0,
+      skor_kosong_isian: +fd.skor_kosong_isian || 0,
+      jumlah_uraian: nUraian,
+      skor_uraian: +fd.skor_uraian || 5,
+      skor_salah_uraian: +fd.skor_salah_uraian || 0,
+      skor_kosong_uraian: +fd.skor_kosong_uraian || 0,
+      status: fd.status
+    };
+    const ok = await guard(async () => {
+      if (fd.id) {
+        await dbUpdate('jadwal', fd.id, row);
+        for (const k of D().kunci.filter(x => x.jadwal_id === fd.id)) {
+          await dbUpdate('kunci', k.id, {
+            jawaban: Array.from({ length: row.jumlah_soal }, (_, i) => k.jawaban?.[i] || ''),
+            isian: normalizeList(k.isian, row.jumlah_isian, row.skor_isian),
+            uraian: normalizeList(k.uraian, row.jumlah_uraian, row.skor_uraian)
+          });
+        }
+      } else await dbInsert('jadwal', [row]);
+      await reload(['jadwal', 'kunci']);
+      return true;
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); toast('Jadwal tersimpan'); renderView(); }
+  }
+  else if (t === 'settings') {
+    const row = {
+      id: 'default',
+      nama_sekolah: fd.nama_sekolah.trim(),
+      npsn: fd.npsn.trim(),
+      alamat: fd.alamat.trim(),
+      kota: fd.kota.trim(),
+      tahun_ajaran: fd.tahun_ajaran.trim(),
+      semester: fd.semester,
+      kepala_sekolah: fd.kepala_sekolah.trim(),
+      nip_kepala: fd.nip_kepala.trim(),
+      kkm_default: +fd.kkm_default,
+      logo: fd.logo.trim()
+    };
+    const ok = await guard(async () => {
+      if (IS_PREVIEW) {
+        if (MEM.school_settings.length) Object.assign(MEM.school_settings[0], row);
+        else MEM.school_settings.push(row);
+      } else {
+        const { error } = await supabase.from('school_settings').upsert(row, { onConflict: 'id' });
+        if (error) throw error;
+      }
+      await reload(['settings']);
+      return true;
+    }, 'Menyimpan…');
+    if (ok) { toast('Pengaturan tersimpan'); renderView(); }
+  }
+});
+
+/* ===================== TEMPLATE & IMPOR EXCEL ===================== */
+async function downloadTpl(type) {
+  await guard(async () => {
+    await loadScript(LIBS.xlsx);
+    const k1 = D().kelas[0]?.nama || 'X IPA 1', g1 = D().guru[0]?.username || 'guru1';
+    const specs = {
+      guru: [
+        ['NIP', 'Nama', 'Username', 'Password', 'Aktif'],
+        ['198501012010012001', 'Rina Kartika, S.Pd.', 'rina', 'rina123', 'Ya']
+      ],
+      siswa: [
+        ['NIS', 'NISN', 'Nama', 'Kelas', 'Jenis Kelamin', 'Aktif'],
+        ['2026101', '0071234560', 'Citra Kirana', k1, 'P', 'Ya']
+      ],
+      jadwal: [
+        ['Nama Ujian', 'Jenis', 'Username Guru', 'Kelas', 'KKM', 'Tanggal (YYYY-MM-DD)', 'Jam Mulai', 'Jam Selesai', 'Jumlah Soal PG', 'Jumlah Opsi', 'Skor Benar PG', 'Skor Salah PG', 'Skor Kosong PG', 'Jumlah Isian', 'Skor Benar Isian', 'Skor Salah Isian', 'Skor Kosong Isian', 'Jumlah Uraian', 'Skor Benar Uraian', 'Skor Salah Uraian', 'Skor Kosong Uraian'],
+        ['UH Biologi Sel', 'UH', g1, k1, 75, todayISO(), '08:00', '09:30', 30, 5, 1, 0, 0, 5, 2, 0, 0, 3, 5, 0, 0]
+      ]
+    }[type];
+    const ws = XLSX.utils.aoa_to_sheet(specs), wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template');
+    XLSX.writeFile(wb, `Template_${type}.xlsx`);
+  }, 'Membuat template…');
+}
+
+async function importExcel(type, file) {
+  if (!file) return;
+  const ok = await guard(async () => {
+    await loadScript(LIBS.xlsx);
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+    if (!raw.length) throw new Error('File Excel kosong');
+    const norm = r => { const o = {}; Object.entries(r).forEach(([k, v]) => o[String(k).toLowerCase().trim()] = String(v).trim()); return o; };
+    const rows = raw.map(norm), okBool = v => !['tidak', 'no', '0', 'nonaktif', 'false'].includes(v.toLowerCase());
+    if (type === 'guru') {
+      const ins = [];
+      for (const r of rows) {
+        if (!r.nama || !r.username || !r.password) continue;
+        ins.push({ nip: r.nip || '', nama: r.nama, username: r.username, password: r.password, aktif: r.aktif ? okBool(r.aktif) : true });
+      }
+      if (!ins.length) throw new Error('Tidak ada baris valid (wajib: Nama, Username, Password)');
+      await dbInsert('guru', ins);
+      await reload(['guru']);
+      return ins.length;
+    }
+    if (type === 'siswa') {
+      const ins = [], kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      for (const r of rows) {
+        if (!r.nis || !r.nama || !r.kelas) continue;
+        let kid = kmap.get(r.kelas.toLowerCase());
+        if (!kid) {
+          const [nk] = await dbInsert('kelas', [{ nama: r.kelas, keterangan: '' }]);
+          kid = nk.id;
+          kmap.set(r.kelas.toLowerCase(), kid);
+        }
+        const jk = (r['jenis kelamin'] || r.jk || 'L').toUpperCase();
+        ins.push({ nis: r.nis, nisn: r.nisn || '', nama: r.nama, kelas_id: kid, jenis_kelamin: jk.startsWith('P') ? 'P' : 'L', aktif: r.aktif ? okBool(r.aktif) : true });
+      }
+      if (!ins.length) throw new Error('Tidak ada baris valid (wajib: NIS, Nama, Kelas)');
+      await dbInsert('siswa', ins);
+      await reload(['kelas', 'siswa']);
+      return ins.length;
+    }
+    if (type === 'jadwal') {
+      const ins = [], gmap = new Map(D().guru.map(g => [g.username.toLowerCase(), g.id])), kmap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
+      for (const r of rows) {
+        const nama = r['nama ujian'], un = r['username guru'], kl = r.kelas;
+        const gid = isAdmin() ? gmap.get((un || '').toLowerCase()) : S.user.id;
+        if (!nama || !kl || !gid) continue;
+        let kid = kmap.get(kl.toLowerCase());
+        if (!kid) {
+          const [nk] = await dbInsert('kelas', [{ nama: kl, keterangan: '' }]);
+          kid = nk.id;
+          kmap.set(kl.toLowerCase(), kid);
+        }
+        const tgl = r['tanggal (yyyy-mm-dd)'] || r.tanggal || todayISO();
+        ins.push({
+          nama_ujian: nama,
+          jenis: r.jenis || 'UH',
+          guru_id: gid,
+          kelas_id: kid,
+          kkm: +(r.kkm || D().settings.kkm_default || 75),
+          tanggal: /^\d{4}-\d{2}-\d{2}/.test(tgl) ? tgl.slice(0, 10) : todayISO(),
+          jam_mulai: r['jam mulai'] || '07:30',
+          jam_selesai: r['jam selesai'] || '09:00',
+          jumlah_soal: Math.max(0, Math.min(50, +(r['jumlah soal pg'] || r['jumlah soal'] || 40))),
+          jumlah_opsi: +r['jumlah opsi'] === 4 ? 4 : 5,
+          skor_benar: +(r['skor benar pg'] ?? r['skor benar'] ?? 1),
+          skor_salah: +(r['skor salah pg'] ?? r['skor salah'] ?? 0),
+          skor_kosong: +(r['skor kosong pg'] ?? r['skor kosong'] ?? 0),
+          jumlah_isian: Math.max(0, Math.min(20, +(r['jumlah isian'] || 0))),
+          skor_isian: +(r['skor benar isian'] ?? r['skor isian'] ?? 2),
+          skor_salah_isian: +(r['skor salah isian'] ?? 0),
+          skor_kosong_isian: +(r['skor kosong isian'] ?? 0),
+          jumlah_uraian: Math.max(0, Math.min(20, +(r['jumlah uraian'] || 0))),
+          skor_uraian: +(r['skor benar uraian'] ?? r['skor uraian'] ?? 5),
+          skor_salah_uraian: +(r['skor salah uraian'] ?? 0),
+          skor_kosong_uraian: +(r['skor kosong uraian'] ?? 0),
+          status: 'aktif'
+        });
+      }
+      if (!ins.length) throw new Error('Tidak ada baris valid (periksa Nama Ujian, Username Guru, dan Kelas)');
+      await dbInsert('jadwal', ins);
+      await reload(['kelas', 'jadwal']);
+      return ins.length;
+    }
+  }, 'Mengimpor Excel…');
+  if (ok) { toast(`${ok} baris berhasil diimpor`); renderView(); }
+}
+
+/* ===================== INISIALISASI APLIKASI ===================== */
+(async () => {
   try {
+    setBusy(true, 'Menyiapkan aplikasi…');
     if (IS_PREVIEW) {
       seedDummyPreview();
       S.ready = true;
-      render();
-      return;
+    } else {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL.includes('URL_SUPABASE') || SUPABASE_ANON_KEY.includes('ANON_KEY')) {
+        S.setupError = 'SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi pada konfigurasi kode.';
+      } else {
+        const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+        supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        await restoreSession();
+        if (S.user) {
+          await loadAll();
+        }
+        S.ready = true;
+      }
     }
-
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL === 'URL_SUPABASE_ANDA') {
-      S.setupError = 'Konfigurasi SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi pada kode.';
-      render();
-      return;
-    }
-
-    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    await restoreAdminSession();
-    if (S.user) {
-      await loadAll();
-    }
-    S.ready = true;
-    render();
   } catch (e) {
     console.error(e);
-    S.setupError = 'Gagal menginisialisasi koneksi Supabase: ' + errMsg(e);
+    S.setupError = 'Gagal terhubung ke Supabase: ' + errMsg(e);
+  } finally {
+    setBusy(false);
     render();
   }
 })();
