@@ -1,8 +1,8 @@
 <!-- ============================================================
   SCAN LJK UJIAN — Aplikasi Satu File (HTML + CSS + JS + PWA)
-  Backend: Supabase (Auth + PostgreSQL + RPC) | Siap Widget Blogger
+  Backend: Firebase (Authentication + Cloud Firestore) | Siap Widget Blogger
   UI/UX: Neo-Brutalism (Tuckii Style) + Custom Theme Colors
-  Fitur Lengkap: PG + Isian Singkat + Uraian + Cetak A4 Presisi
+  Fitur Lengkap: PG + Isian Singkat + Uraian + Cetak A4 Presisi + OMR Scanner
   ============================================================ -->
 <!DOCTYPE html>
 <html lang="id">
@@ -556,30 +556,34 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden}
 <div id="ljkApp"><div class="deco d1"></div><div class="deco d2"></div><div id="root"></div></div>
 
 <script type="module">
-/* ===================== KONFIGURASI APLIKASI (SUPABASE) ===================== */
-const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY agar mode preview & data dummy hilang dan terhubung 100% ke Supabase
-const SUPABASE_URL = "https://pepwsnfnrwqdyqrmhezd.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_sTiTREZxoqCHwEsWxsPzpg_3Aeko9IE";
+/* ===================== KONFIGURASI APLIKASI (FIREBASE) ===================== */
+const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY / PUBLISH agar terhubung murni ke Firebase tanpa data dummy
+
+// PASTE FIREBASE CONFIG ANDA DI SINI
+const firebaseConfig = {
+  apiKey: "AIzaSyBKGXWnpdYtdENY4ZT3JBSGR2CRNrsn-Ds",
+  authDomain: "ljk-sekolah-digital.firebaseapp.com",
+  projectId: "ljk-sekolah-digital",
+  storageBucket: "ljk-sekolah-digital.firebasestorage.app",
+  messagingSenderId: "403088744101",
+  appId: "1:403088744101:web:17f733a47ab5470562374c"
+};
 
 /* ===================== REGISTRASI PWA SERVICE WORKER (1 FILE) ===================== */
 function registerDynamicPWA() {
   if (!('serviceWorker' in navigator)) return;
   try {
     const swCode = `
-      const CACHE_NAME = 'scan-ljk-v2';
-      self.addEventListener('install', (e) => {
-        self.skipWaiting();
-      });
-      self.addEventListener('activate', (e) => {
-        e.waitUntil(clients.claim());
-      });
+      const CACHE_NAME = 'scan-ljk-fb-v1';
+      self.addEventListener('install', () => { self.skipWaiting(); });
+      self.addEventListener('activate', (e) => { e.waitUntil(clients.claim()); });
       self.addEventListener('fetch', (e) => {
         if (e.request.method !== 'GET') return;
         const url = new URL(e.request.url);
-        if (url.hostname.includes('supabase.co')) return;
+        if (url.hostname.includes('googleapis.com') || url.hostname.includes('firebaseio.com') || url.hostname.includes('firestore.googleapis.com') || url.hostname.includes('identitytoolkit')) return;
         e.respondWith(
           fetch(e.request).then((res) => {
-            if (res && res.status === 200 && (url.origin === location.origin || url.hostname.includes('jsdelivr') || url.hostname.includes('cloudflare') || url.hostname.includes('googleapis'))) {
+            if (res && res.status === 200 && (url.origin === location.origin || url.hostname.includes('jsdelivr') || url.hostname.includes('cloudflare') || url.hostname.includes('gstatic'))) {
               const copy = res.clone();
               caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)).catch(() => {});
             }
@@ -742,12 +746,13 @@ function setBusy(on, msg = 'Memproses…') {
 }
 function errMsg(e) {
   if (!e) return 'Terjadi kesalahan';
+  const code = String(e.code || '');
   const msg = String(e.message || e);
-  if (e.code === '23505' || /duplicate|unique/i.test(msg)) return 'Data duplikat: NIS, username, nama kelas, atau kode QR sudah dipakai.';
-  if (e.code === '23503' || /foreign key/i.test(msg)) return 'Data sedang digunakan oleh tabel lain dan tidak bisa dihapus.';
-  if (e.code === '42501' || /permission denied|row-level security/i.test(msg)) return 'Akses ditolak oleh RLS Supabase. Jalankan skrip SQL Setup yang disediakan.';
-  if (/Invalid login credentials/i.test(msg)) return 'Email atau password admin salah.';
-  if (/Email not confirmed/i.test(msg)) return 'Email admin belum dikonfirmasi di Supabase Auth.';
+  if (code === '23505' || /duplicate|unique/i.test(msg)) return 'Data duplikat: NIS, username, nama kelas, atau kode QR sudah dipakai.';
+  if (code === '23503' || /foreign key/i.test(msg)) return 'Data sedang digunakan oleh tabel lain dan tidak bisa dihapus.';
+  if (code === 'permission-denied' || /Missing or insufficient permissions/i.test(msg)) return 'Akses ditolak oleh Firestore Security Rules. Pastikan Rules sudah dipublikasikan.';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found' || code === 'auth/invalid-email') return 'Email atau password admin salah.';
+  if (code === 'auth/too-many-requests') return 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat.';
   return msg;
 }
 let _guardLock = false;
@@ -819,10 +824,9 @@ const S = {
   data: { guru: [], kelas: [], siswa: [], jadwal: [], kunci: [], ljk: [], hasil: [], settings: {} }
 };
 
-let supabase = null;
-const GURU_SESSION_KEY = 'scan_ljk_guru_session_v1';
+let fb = null; // Referensi SDK Firebase (auth, db, dan helper Firestore)
 
-/* ===================== LAPISAN DATA (In-Memory Preview vs Supabase PostgreSQL) ===================== */
+/* ===================== LAPISAN DATA (In-Memory Preview vs Cloud Firestore) ===================== */
 const TBL = {
   guru: 'guru',
   kelas: 'kelas',
@@ -853,7 +857,7 @@ function genKode() {
   return 'LJK-' + [...b].map(x => al[x % al.length]).join('');
 }
 
-// Data dummy minimalis (maksimal 2 baris per tabel) khusus mode IS_PREVIEW = true
+// Data dummy minimalis (maksimal 2 baris per koleksi) khusus mode IS_PREVIEW = true
 function seedDummyPreview() {
   if (!IS_PREVIEW || !MEM) return;
   const k1 = { id: uid(), nama: 'X IPA 1', keterangan: 'Kelas 10 IPA 1', created_at: new Date().toISOString() };
@@ -948,10 +952,13 @@ async function dbAll(key) {
     if (key === 'guru') r = r.map(({ password, ...x }) => x);
     return r;
   }
-  const cols = key === 'guru' ? 'id,nip,nama,username,aktif,created_at' : '*';
-  const { data, error } = await supabase.from(tName).select(cols);
-  if (error) throw error;
-  return data || [];
+  const { db, collection, getDocs } = fb;
+  const snap = await getDocs(collection(db, tName));
+  return snap.docs.map(d => {
+    const obj = { id: d.id, ...d.data() };
+    if (key === 'guru') delete obj.password; // Jangan simpan password guru di state UI
+    return obj;
+  });
 }
 
 async function dbInsert(key, rows) {
@@ -963,15 +970,24 @@ async function dbInsert(key, rows) {
     MEM[tName].push(...out);
     return clone(out);
   }
-  const cleanRows = arr.map(r => {
-    const p = { ...r };
-    if (!p.id) delete p.id;
-    return p;
-  });
-  const cols = key === 'guru' ? 'id,nip,nama,username,aktif,created_at' : '*';
-  const { data, error } = await supabase.from(tName).insert(cleanRows).select(cols);
-  if (error) throw error;
-  return data || [];
+  // Validasi keunikan di sisi client terhadap cache data aktif
+  for (const r of arr) {
+    uniqueCheck(key, r, S.data[key] || []);
+  }
+  const { db, collection, doc, writeBatch } = fb;
+  const batch = writeBatch(db);
+  const out = [];
+  for (const r of arr) {
+    const ref = r.id ? doc(db, tName, r.id) : doc(collection(db, tName));
+    const payload = { created_at: new Date().toISOString(), ...r };
+    delete payload.id;
+    batch.set(ref, payload);
+    const cleanOut = { id: ref.id, ...payload };
+    if (key === 'guru') delete cleanOut.password;
+    out.push(cleanOut);
+  }
+  await batch.commit();
+  return out;
 }
 
 async function dbUpdate(key, id, patch) {
@@ -987,8 +1003,10 @@ async function dbUpdate(key, id, patch) {
     Object.assign(r, cleanPatch);
     return;
   }
-  const { error } = await supabase.from(tName).update(cleanPatch).eq('id', id);
-  if (error) throw error;
+  const cur = (S.data[key] || []).find(x => x.id === id) || { id };
+  uniqueCheck(key, { ...cur, ...cleanPatch }, S.data[key] || []);
+  const { db, doc, updateDoc } = fb;
+  await updateDoc(doc(db, tName, id), cleanPatch);
 }
 
 async function dbDelete(key, id) {
@@ -1001,38 +1019,38 @@ async function dbDelete(key, id) {
     if (key === 'ljk') MEM.hasil_scan = MEM.hasil_scan.filter(x => x.ljk_id !== id);
     return;
   }
-  const { error } = await supabase.from(tName).delete().eq('id', id);
-  if (error) throw error;
-}
+  const { db, doc, collection, query, where, getDocs, writeBatch } = fb;
+  const batch = writeBatch(db);
+  batch.delete(doc(db, tName, id));
 
-async function ensureDefaultSettings() {
-  if (IS_PREVIEW || !supabase) return;
-  if (!S.data.settings || !S.data.settings.id) {
-    const { data, error } = await supabase
-      .from('school_settings')
-      .upsert({
-        id: 'default',
-        nama_sekolah: 'Nama Sekolah',
-        tahun_ajaran: '2026/2027',
-        semester: 'Ganjil',
-        kkm_default: 75
-      }, { onConflict: 'id' })
-      .select()
-      .maybeSingle();
-    if (!error && data) {
-      S.data.settings = data;
+  // Cascade delete di Firestore agar tidak meninggalkan dokumen yatim
+  if (key === 'jadwal') {
+    for (const rel of ['kunci_jawaban', 'ljk_siswa', 'hasil_scan']) {
+      const qs = await getDocs(query(collection(db, rel), where('jadwal_id', '==', id)));
+      qs.forEach(d => batch.delete(d.ref));
     }
+  } else if (key === 'siswa') {
+    for (const rel of ['ljk_siswa', 'hasil_scan']) {
+      const qs = await getDocs(query(collection(db, rel), where('siswa_id', '==', id)));
+      qs.forEach(d => batch.delete(d.ref));
+    }
+  } else if (key === 'guru') {
+    const qs = await getDocs(query(collection(db, 'jadwal'), where('guru_id', '==', id)));
+    qs.forEach(d => batch.update(d.ref, { guru_id: null }));
+  } else if (key === 'ljk') {
+    const qs = await getDocs(query(collection(db, 'hasil_scan'), where('ljk_id', '==', id)));
+    qs.forEach(d => batch.delete(d.ref));
   }
+  await batch.commit();
 }
 
 async function reload(keys) {
   for (const k of keys) {
     const rows = await dbAll(k);
-    if (k === 'settings') S.data.settings = rows[0] || {};
+    if (k === 'settings') S.data.settings = rows.find(x => x.id === 'default') || rows[0] || {};
     else S.data[k] = rows;
   }
   if (keys.includes('settings')) {
-    await ensureDefaultSettings();
     applyTheme(S.data.settings);
   }
   decorate();
@@ -1044,7 +1062,7 @@ function decorate() {
 }
 const loadAll = () => reload(['settings', 'guru', 'kelas', 'siswa', 'jadwal', 'kunci', 'ljk', 'hasil']);
 
-/* ===================== AUTENTIKASI HYBRID (SUPABASE AUTH + RPC GURU) ===================== */
+/* ===================== AUTENTIKASI HYBRID (FIREBASE AUTH + FIRESTORE GURU) ===================== */
 async function loginAdmin(email, pass) {
   if (IS_PREVIEW) {
     if (email.trim().toLowerCase() === MEM.adminAuth.email && pass === MEM.adminAuth.password) {
@@ -1053,42 +1071,32 @@ async function loginAdmin(email, pass) {
     }
     throw new Error('Email atau password admin salah');
   }
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim(),
-    password: pass
-  });
-  if (error) throw error;
-  const u = data.user;
+  const { auth, db, signInWithEmailAndPassword, signOut, doc, getDoc, getDocs, collection, setDoc } = fb;
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), pass);
+  const u = cred.user;
 
-  const { data: adminRow, error: admErr } = await supabase
-    .from('admin_users')
-    .select('*')
-    .eq('id', u.id)
-    .maybeSingle();
-  if (admErr) throw admErr;
+  const adminRef = doc(db, 'admin_users', u.uid);
+  const adminSnap = await getDoc(adminRef);
 
-  if (!adminRow) {
-    const { count, error: cntErr } = await supabase
-      .from('admin_users')
-      .select('id', { count: 'exact', head: true });
-    if (cntErr) throw cntErr;
-
-    if ((count || 0) === 0) {
-      const nama = u.user_metadata?.nama || 'Administrator';
-      const { error: insErr } = await supabase
-        .from('admin_users')
-        .insert({ id: u.id, nama, email: u.email });
-      if (insErr) throw insErr;
-      S.user = { role: 'admin', id: u.id, nama, email: u.email };
-      sessionStorage.removeItem(GURU_SESSION_KEY);
+  if (!adminSnap.exists()) {
+    // Jika belum ada admin sama sekali di Firestore, daftarkan admin pertama secara otomatis
+    const allAdmins = await getDocs(collection(db, 'admin_users'));
+    if (allAdmins.empty) {
+      const nama = u.displayName || 'Administrator';
+      await setDoc(adminRef, {
+        nama,
+        email: u.email,
+        created_at: new Date().toISOString()
+      });
+      S.user = { role: 'admin', id: u.uid, nama, email: u.email };
       return;
     }
-    await supabase.auth.signOut();
+    await signOut(auth);
     throw new Error('Akun email ini tidak terdaftar sebagai Admin aplikasi.');
   }
 
-  S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
-  sessionStorage.removeItem(GURU_SESSION_KEY);
+  const adminData = adminSnap.data();
+  S.user = { role: 'admin', id: u.uid, nama: adminData.nama || 'Administrator', email: u.email };
 }
 
 async function loginGuru(username, pass) {
@@ -1100,85 +1108,29 @@ async function loginGuru(username, pass) {
     return;
   }
 
-  // Utamakan RPC verify_guru_login agar kolom password tidak terekspos lewat SELECT biasa
-  const { data: rpcRows, error: rpcErr } = await supabase.rpc('verify_guru_login', {
-    p_username: uname,
-    p_password: pass
-  });
-
-  if (!rpcErr && Array.isArray(rpcRows)) {
-    const g = rpcRows[0];
-    if (!g) throw new Error('Username atau password guru salah');
-    if (g.aktif === false) throw new Error('Akun guru ini sedang dinonaktifkan oleh Admin.');
-    S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
-    try {
-      sessionStorage.setItem(GURU_SESSION_KEY, JSON.stringify({ id: g.id, username: g.username }));
-    } catch (e) {}
-    return;
+  // Validasi langsung terhadap dokumen di koleksi 'guru' Cloud Firestore (bukan via Firebase Auth)
+  const { db, collection, query, where, getDocs } = fb;
+  const q = query(collection(db, 'guru'), where('username', '==', uname));
+  const snap = await getDocs(q);
+  if (snap.empty) {
+    throw new Error('Username atau password guru salah');
   }
-
-  // Fallback jika fungsi RPC belum dibuat di SQL Editor
-  const { data: g, error } = await supabase
-    .from('guru')
-    .select('id, nip, nama, username, password, aktif')
-    .eq('username', uname)
-    .maybeSingle();
-  if (error) throw error;
-  if (!g || g.password !== pass) {
+  const docSnap = snap.docs[0];
+  const g = docSnap.data();
+  if (g.password !== pass) {
     throw new Error('Username atau password guru salah');
   }
   if (g.aktif === false) {
     throw new Error('Akun guru ini sedang dinonaktifkan oleh Admin.');
   }
-  S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
-  try {
-    sessionStorage.setItem(GURU_SESSION_KEY, JSON.stringify({ id: g.id, username: g.username }));
-  } catch (e) {}
-}
-
-async function restoreSession() {
-  if (IS_PREVIEW || !supabase) return;
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session?.user) {
-      const u = session.user;
-      const { data: adminRow } = await supabase
-        .from('admin_users')
-        .select('id, nama, email')
-        .eq('id', u.id)
-        .maybeSingle();
-      if (adminRow) {
-        S.user = { role: 'admin', id: u.id, nama: adminRow.nama || 'Administrator', email: u.email };
-        return;
-      }
-    }
-    const rawGuru = sessionStorage.getItem(GURU_SESSION_KEY);
-    if (rawGuru) {
-      const parsed = JSON.parse(rawGuru);
-      if (parsed?.id) {
-        const { data: g } = await supabase
-          .from('guru')
-          .select('id, nip, nama, username, aktif')
-          .eq('id', parsed.id)
-          .maybeSingle();
-        if (g && g.aktif !== false) {
-          S.user = { role: 'guru', id: g.id, nama: g.nama, nip: g.nip || '', username: g.username };
-        } else {
-          sessionStorage.removeItem(GURU_SESSION_KEY);
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('Restore session error:', e);
-  }
+  S.user = { role: 'guru', id: docSnap.id, nama: g.nama, nip: g.nip || '', username: g.username };
 }
 
 async function logout() {
   stopCam();
   S.scanR = null;
-  try { sessionStorage.removeItem(GURU_SESSION_KEY); } catch (e) {}
-  if (!IS_PREVIEW && supabase) {
-    try { await supabase.auth.signOut(); } catch (e) {}
+  if (!IS_PREVIEW && fb?.auth?.currentUser) {
+    try { await fb.signOut(fb.auth); } catch (e) {}
   }
   S.user = null;
   S.page = 'dashboard';
@@ -2549,344 +2501,320 @@ function pgPengaturan() {
     </div>
 
     <div class="macts"><button type="button" class="btn ghost" data-act="themeReset">Reset Warna Default</button><button class="btn">${ic('save', 16)}Simpan Pengaturan</button></div></form>
-    <div><div class="card"><h3>Pratinjau Kop LJK</h3><div style="display:flex;gap:14px;align-items:center;border:2.5px solid #111111;border-radius:16px;padding:16px;background:#FFFFFF;box-shadow:var(--sh-sm)">${s.logo ? `<img src="${esc(s.logo)}" style="width:52px;height:52px;object-fit:contain;border-radius:10px" onerror="this.style.display='none'">` : ''}<div><b>${esc((s.nama_sekolah || 'NAMA SEKOLAH').toUpperCase())}</b><small style="display:block;color:var(--muted);font-weight:700">${esc(s.alamat || '')} ${esc(s.kota || '')}</small><small style="color:var(--muted);font-weight:700">Tahun Ajaran ${esc(s.tahun_ajaran || '-')} • Semester ${esc(s.semester || '-')}</small></div></div></div>
-    <div class="card" style="margin-top:20px"><h3>Status Penyimpanan & Akun</h3><p style="font-size:13px;color:var(--muted);font-weight:600;line-height:1.6">${IS_PREVIEW ? 'Aplikasi sedang berjalan dalam <b>Mode Preview (IS_PREVIEW = true)</b> dengan data sementara di memori. Ubah <code>IS_PREVIEW = false</code> dan isi konfigurasi Supabase sebelum deploy.' : 'Aplikasi terhubung penuh ke <b>Supabase PostgreSQL & Auth</b>. Semua perubahan data otomatis tersinkronisasi secara cloud.'}</p></div></div></div>`;
+    <div><div class="card"><h3>Pratinjau Kop LJK</h3><div style="display:flex;gap:14px;align-items:center;border:2.5px solid #111111;border-radius:16px;padding:16px;background:#FFFFFF;box-shadow:var(--sh-sm)">${s.logo ? `<img src="${esc(s.logo)}" style="width:52px;height:52px;object-fit:contain" onerror="this.style.display='none'">` : ''}<div><b>${esc(s.nama_sekolah || 'NAMA SEKOLAH').toUpperCase()}</b><small style="display:block;color:var(--muted);font-weight:700">${esc(s.alamat || '')}</small><small style="display:block;color:var(--muted);font-weight:700">Tahun Ajaran ${esc(s.tahun_ajaran || '-')} • Semester ${esc(s.semester || '-')}</small></div></div></div>
+    <div class="card" style="margin-top:16px"><h3>Pratinjau Elemen UI</h3><p style="font-size:12px;color:var(--muted);font-weight:600;margin-bottom:12px">Perubahan warna langsung terlihat sebelum Anda menekan tombol Simpan.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn sm">Tombol Utama</button><span class="bdg">Badge Aktif</span><span class="bdg r">Badge Peringatan</span></div></div></div></div>`;
 }
 
 /* ---------- Template & Impor Excel ---------- */
-async function dlTemplate(t) {
+async function dlTemplate(type) {
   await guard(async () => {
     await loadScript(LIBS.xlsx);
     const tpl = {
-      guru: [['nip', 'nama', 'username', 'password', 'aktif'], ['198001012005011001', 'Budi Santoso, S.Pd.', 'budi', 'budi123', 1]],
-      siswa: [['nis', 'nisn', 'nama', 'kelas', 'jenis_kelamin', 'aktif'], ['2026001', '0071234501', 'Ahmad Rizky', kelasList()[0] || 'X IPA 1', 'L', 1]],
-      jadwal: [['nama_ujian', 'jenis', 'kelas', 'username_guru', 'tanggal', 'jam_mulai', 'jam_selesai', 'jumlah_soal', 'jumlah_opsi', 'skor_benar', 'skor_salah', 'skor_kosong', 'jumlah_isian', 'skor_isian', 'skor_salah_isian', 'skor_kosong_isian', 'jumlah_uraian', 'skor_uraian', 'skor_salah_uraian', 'skor_kosong_uraian', 'kkm'],
-        ['UH Matematika', 'UH', kelasList()[0] || 'X IPA 1', D().guru[0]?.username || 'guru', todayISO(), '07:30', '09:00', 40, 5, 1, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, D().settings.kkm_default ?? 75]]
-    }[t];
+      guru: [['NIP', 'Nama', 'Username', 'Password', 'Aktif'], ['198501012010011001', 'Ahmad Dahlan, S.Pd.', 'ahmad', 'guru123', 'Ya'], ['198702022012012002', 'Rina Kartika, M.Pd.', 'rina', 'guru123', 'Ya']],
+      siswa: [['NIS', 'NISN', 'Nama', 'Kelas', 'Jenis Kelamin', 'Aktif'], ['2026101', '0071234567', 'Budi Prakoso', 'X IPA 1', 'L', 'Ya'], ['2026102', '0071234568', 'Citra Dewi', 'X IPA 1', 'P', 'Ya']],
+      jadwal: [['Nama Ujian', 'Jenis', 'Kelas', 'Guru Username', 'Tanggal', 'Jam Mulai', 'Jam Selesai', 'Jumlah Soal', 'Jumlah Opsi', 'Skor Benar', 'Skor Salah', 'Skor Kosong', 'Jumlah Isian', 'Skor Isian', 'Skor Salah Isian', 'Skor Kosong Isian', 'Jumlah Uraian', 'Skor Uraian', 'Skor Salah Uraian', 'Skor Kosong Uraian', 'KKM'],
+        ['UH Biologi Sel', 'UH', 'X IPA 1', 'guru', todayISO(), '07:30', '09:00', 30, 5, 1, 0, 0, 5, 2, 0, 0, 2, 5, 0, 0, 75],
+        ['SAS Kimia', 'SAS', 'X IPA 2', 'siti', addDays(7), '09:30', '11:30', 40, 5, 1, 0, 0, 0, 2, 0, 0, 3, 5, 0, 0, 75]]
+    }[type];
     const ws = XLSX.utils.aoa_to_sheet(tpl), wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
-    XLSX.writeFile(wb, `Template_${t}.xlsx`);
-  }, 'Membuat template…');
+    XLSX.writeFile(wb, `Template_${type}.xlsx`);
+  }, 'Menyiapkan template…');
 }
-
-async function importExcel(file, t) {
+async function importExcel(type, file) {
   if (!file) return;
   await guard(async () => {
     await loadScript(LIBS.xlsx);
-    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-    const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-    if (!raw.length) throw new Error('File Excel kosong');
-    const norm = r => { const o = {}; Object.entries(r).forEach(([k, v]) => o[String(k).trim().toLowerCase()] = typeof v === 'string' ? v.trim() : v); return o; };
-    const toDate = v => v instanceof Date ? new Date(v - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : String(v || '').slice(0, 10);
-    const rows = raw.map(norm), bad = [], ok = [];
-
-    if (t === 'guru') {
-      const seen = new Set(D().guru.map(g => g.username.toLowerCase()));
-      rows.forEach((r, i) => {
-        const u = String(r.username || '');
-        if (!r.nama || !u || !r.password) return bad.push(`Baris ${i + 2}: nama/username/password kosong`);
-        if (seen.has(u.toLowerCase())) return bad.push(`Baris ${i + 2}: username "${u}" duplikat`);
-        seen.add(u.toLowerCase());
-        ok.push({ nip: String(r.nip || ''), nama: String(r.nama), username: u, password: String(r.password), aktif: !(r.aktif === 0 || String(r.aktif).toLowerCase() === 'nonaktif') });
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }), raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+    if (!raw.length) throw new Error('File kosong');
+    const norm = r => {
+      const o = {};
+      Object.entries(r).forEach(([k, v]) => o[k.toLowerCase().trim().replace(/\s+/g, '_')] = typeof v === 'string' ? v.trim() : v);
+      return o;
+    };
+    const ya = v => !['tidak', 'nonaktif', '0', 'no', 'false'].includes(String(v).toLowerCase());
+    const rows = raw.map(norm);
+    if (type === 'guru') {
+      const ex = new Set(D().guru.map(g => g.username.toLowerCase())), ins = [];
+      let skip = 0;
+      rows.forEach(r => {
+        if (!r.nama || !r.username || !r.password || ex.has(String(r.username).toLowerCase())) { skip++; return; }
+        ex.add(String(r.username).toLowerCase());
+        ins.push({ nip: String(r.nip || ''), nama: r.nama, username: String(r.username), password: String(r.password), aktif: ya(r.aktif) });
       });
-    } else if (t === 'siswa') {
-      const seen = new Set(D().siswa.map(s => s.nis.toLowerCase()));
-      const kMap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i], nis = String(r.nis || ''), kn = String(r.kelas || '');
-        if (!nis || !r.nama || !kn) { bad.push(`Baris ${i + 2}: nis/nama/kelas kosong`); continue; }
-        if (seen.has(nis.toLowerCase())) { bad.push(`Baris ${i + 2}: NIS "${nis}" duplikat`); continue; }
-        let kid = kMap.get(kn.toLowerCase());
-        if (!kid) {
-          const [nk] = await dbInsert('kelas', [{ nama: kn, keterangan: '' }]);
-          kid = nk.id;
-          kMap.set(kn.toLowerCase(), kid);
-        }
-        seen.add(nis.toLowerCase());
-        ok.push({ nis, nisn: String(r.nisn || ''), nama: String(r.nama), kelas_id: kid, jenis_kelamin: String(r.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L', aktif: !(r.aktif === 0 || String(r.aktif).toLowerCase() === 'nonaktif') });
+      if (ins.length) await dbInsert('guru', ins);
+      await reload(['guru']);
+      toast(`Impor guru: ${ins.length} masuk, ${skip} dilewati`);
+    } else if (type === 'siswa') {
+      const ex = new Set(D().siswa.map(s => s.nis.toLowerCase())), km = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id])), ins = [];
+      let skip = 0;
+      for (const r of rows) {
+        const kn = String(r.kelas || '').trim();
+        if (!r.nis || !r.nama || !kn || ex.has(String(r.nis).toLowerCase())) { skip++; continue; }
+        let kid = km.get(kn.toLowerCase());
+        if (!kid) { const [nk] = await dbInsert('kelas', [{ nama: kn, keterangan: '' }]); kid = nk.id; km.set(kn.toLowerCase(), kid); }
+        ex.add(String(r.nis).toLowerCase());
+        ins.push({ nis: String(r.nis), nisn: String(r.nisn || ''), nama: r.nama, kelas_id: kid, jenis_kelamin: String(r.jenis_kelamin || 'L').toUpperCase().startsWith('P') ? 'P' : 'L', aktif: ya(r.aktif) });
       }
-      await reload(['kelas']);
-    } else if (t === 'jadwal') {
-      const kMap = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id]));
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i], kn = String(r.kelas || '');
-        if (!r.nama_ujian || !kn) { bad.push(`Baris ${i + 2}: nama_ujian/kelas kosong`); continue; }
-        let kid = kMap.get(kn.toLowerCase());
-        if (!kid) {
-          const [nk] = await dbInsert('kelas', [{ nama: kn, keterangan: '' }]);
-          kid = nk.id;
-          kMap.set(kn.toLowerCase(), kid);
-        }
-        const g = isAdmin() ? D().guru.find(x => x.username.toLowerCase() === String(r.username_guru || '').toLowerCase()) : S.user;
-        if (!g) { bad.push(`Baris ${i + 2}: username_guru "${r.username_guru}" tidak ditemukan`); continue; }
-        const n = Math.max(0, Math.min(50, Number(r.jumlah_soal ?? 40) || 0));
-        const ni = Math.max(0, Math.min(20, Number(r.jumlah_isian || 0) || 0));
-        const nu = Math.max(0, Math.min(20, Number(r.jumlah_uraian || 0) || 0));
-        ok.push({
-          nama_ujian: String(r.nama_ujian), jenis: String(r.jenis || 'UH'), kelas_id: kid, guru_id: g.id,
-          kkm: Number(r.kkm ?? D().settings.kkm_default ?? 75), tanggal: toDate(r.tanggal) || todayISO(),
+      if (ins.length) await dbInsert('siswa', ins);
+      await reload(['kelas', 'siswa']);
+      toast(`Impor siswa: ${ins.length} masuk, ${skip} dilewati`);
+    } else {
+      const gm = new Map(D().guru.map(g => [g.username.toLowerCase(), g.id])), km = new Map(D().kelas.map(k => [k.nama.toLowerCase(), k.id])), ins = [];
+      let skip = 0;
+      const toD = v => v instanceof Date ? new Date(v - v.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) : String(v || todayISO()).slice(0, 10);
+      for (const r of rows) {
+        const gid = isAdmin() ? gm.get(String(r.guru_username || '').toLowerCase()) : S.user.id;
+        const kn = String(r.kelas || '').trim();
+        if (!r.nama_ujian || !kn || !gid) { skip++; continue; }
+        let kid = km.get(kn.toLowerCase());
+        if (!kid) { const [nk] = await dbInsert('kelas', [{ nama: kn, keterangan: '' }]); kid = nk.id; km.set(kn.toLowerCase(), kid); }
+        ins.push({
+          nama_ujian: r.nama_ujian, jenis: r.jenis || 'UH', kelas_id: kid, guru_id: gid, tanggal: toD(r.tanggal),
           jam_mulai: String(r.jam_mulai || '07:30').slice(0, 5), jam_selesai: String(r.jam_selesai || '09:00').slice(0, 5),
-          jumlah_soal: n, jumlah_opsi: Number(r.jumlah_opsi) === 4 ? 4 : 5,
-          skor_benar: Number(r.skor_benar ?? 1), skor_salah: Number(r.skor_salah ?? 0), skor_kosong: Number(r.skor_kosong ?? 0),
-          jumlah_isian: ni, skor_isian: Number(r.skor_isian ?? 2), skor_salah_isian: Number(r.skor_salah_isian ?? 0), skor_kosong_isian: Number(r.skor_kosong_isian ?? 0),
-          jumlah_uraian: nu, skor_uraian: Number(r.skor_uraian ?? 5), skor_salah_uraian: Number(r.skor_salah_uraian ?? 0), skor_kosong_uraian: Number(r.skor_kosong_uraian ?? 0),
-          status: 'aktif'
+          jumlah_soal: Math.min(50, Math.max(0, +r.jumlah_soal || 40)), jumlah_opsi: +r.jumlah_opsi === 4 ? 4 : 5,
+          skor_benar: +r.skor_benar || 1, skor_salah: +r.skor_salah || 0, skor_kosong: +r.skor_kosong || 0,
+          jumlah_isian: Math.min(20, Math.max(0, +r.jumlah_isian || 0)), skor_isian: +r.skor_isian || 2,
+          skor_salah_isian: +r.skor_salah_isian || 0, skor_kosong_isian: +r.skor_kosong_isian || 0,
+          jumlah_uraian: Math.min(20, Math.max(0, +r.jumlah_uraian || 0)), skor_uraian: +r.skor_uraian || 5,
+          skor_salah_uraian: +r.skor_salah_uraian || 0, skor_kosong_uraian: +r.skor_kosong_uraian || 0,
+          kkm: +r.kkm || D().settings.kkm_default || 75, status: 'aktif'
         });
       }
-      await reload(['kelas']);
+      if (ins.length) await dbInsert('jadwal', ins);
+      await reload(['kelas', 'jadwal']);
+      toast(`Impor jadwal: ${ins.length} masuk, ${skip} dilewati`);
     }
-
-    if (ok.length) {
-      await dbInsert(t, ok);
-      if (t === 'jadwal') {
-        await reload(['jadwal']);
-        const newJ = D().jadwal.filter(j => !D().kunci.some(k => k.jadwal_id === j.id));
-        if (newJ.length) await dbInsert('kunci', newJ.map(j => ({
-          jadwal_id: j.id,
-          paket: 'A',
-          jawaban: Array(j.jumlah_soal).fill(''),
-          isian: normalizeList([], Number(j.jumlah_isian || 0), j.skor_isian ?? 2),
-          uraian: normalizeList([], Number(j.jumlah_uraian || 0), j.skor_uraian ?? 5)
-        })));
-      }
-      await reload([t, ...(t === 'jadwal' ? ['kunci'] : [])]);
-    }
-    toast(`${ok.length} baris berhasil diimpor` + (bad.length ? `, ${bad.length} dilewati` : ''));
-    if (bad.length) openModal(`<h3>Laporan Impor</h3><p style="font-weight:700">${ok.length} baris berhasil diimpor. Baris dilewati:</p><ul style="margin:8px 0 0 18px;max-height:40vh;overflow:auto">${bad.map(b => `<li>${esc(b)}</li>`).join('')}</ul><div class="macts"><button class="btn" data-act="closeModal">Tutup</button></div>`);
     renderView();
-  }, 'Mengimpor file Excel…');
+  }, 'Mengimpor file…');
 }
 
-/* ===================== SHELL UTAMA & LOGIN ===================== */
+/* ===================== RENDER SHELL & LOGIN ===================== */
 function render() {
   const root = $('#root');
   if (!S.ready) {
-    root.innerHTML = `<div class="busy"><div style="text-align:center"><div class="spin"></div>Menghubungkan ke aplikasi…</div></div>`;
+    root.innerHTML = `<div class="busy"><div style="text-align:center"><div class="spin"></div>Memuat aplikasi…</div></div>`;
     return;
   }
   if (S.setupError) {
-    root.innerHTML = `<div class="login"><div class="lcard" style="max-width:520px;text-align:left"><div class="logo">${ic('alert-triangle', 26)}</div><h1 style="text-align:center">Konfigurasi Diperlukan</h1><p style="text-align:center">${esc(S.setupError)}</p><div class="hint" style="margin-top:0">Buka file HTML ini dan isi <code>SUPABASE_URL</code> serta <code>SUPABASE_ANON_KEY</code> pada bagian atas skrip, atau aktifkan <code>IS_PREVIEW = true</code> untuk mencoba tampilan offline.</div></div></div>`;
+    root.innerHTML = `<div class="login"><div class="lcard" style="max-width:520px;text-align:left"><div class="logo">${ic('alert-triangle', 28)}</div><h1 style="text-align:center">Konfigurasi Firebase Belum Diisi</h1><p style="text-align:center">${esc(S.setupError)}</p><div class="hint">1. Buat project di <b>Firebase Console</b>.<br>2. Aktifkan <b>Authentication (Email/Password)</b> dan <b>Cloud Firestore</b>.<br>3. Salin objek <b>firebaseConfig</b> dan tempel di bagian atas kode.<br>4. Publikasikan <b>Firestore Security Rules</b> yang disertakan.</div></div></div>`;
     icons();
     return;
   }
   if (!S.user) {
     const r = S.ui.lrole;
-    root.innerHTML = `<div class="login"><div class="lcard">
-      <div class="logo">${ic('scan-line', 28)}</div><h1>Scan LJK Ujian</h1><p>Sistem Koreksi Lembar Jawaban Otomatis</p>
-      <div class="tabs2" style="width:100%"><button style="flex:1" class="${r === 'guru' ? 'on' : ''}" data-act="lrole" data-r="guru">Guru</button><button style="flex:1" class="${r === 'admin' ? 'on' : ''}" data-act="lrole" data-r="admin">Admin</button></div>
-      <form data-form="login">${r === 'admin' ? `<label class="f"><span>Email Admin</span><input class="inp" type="email" name="email" required placeholder="admin@sekolah.id" autocomplete="email"></label>` : `<label class="f"><span>Username Guru</span><input class="inp" name="username" required placeholder="username guru" autocomplete="username"></label>`}
-      <label class="f"><span>Password</span><input class="inp" type="password" name="password" required placeholder="••••••••" autocomplete="current-password"></label>
-      <button class="btn">Masuk sebagai ${r === 'admin' ? 'Admin' : 'Guru'}</button></form>
-      ${IS_PREVIEW ? `<div class="hint"><b>Mode Preview Aktif (IS_PREVIEW = true)</b><br>Data tersimpan sementara di memori. Untuk masuk cepat, gunakan tombol di bawah:<div class="qlogin"><button type="button" data-act="qlogin" data-r="guru">Quick Login Guru</button><button type="button" data-act="qlogin" data-r="admin">Quick Login Admin</button></div></div>` : ''}
-    </div></div>`;
+    root.innerHTML = `<div class="login"><div class="lcard"><div class="logo">${ic('scan-line', 30)}</div><h1>Scan LJK Ujian</h1><p>Koreksi lembar jawaban otomatis berbasis kamera & QR Code</p>
+      <div class="tabs2" style="width:100%"><button style="flex:1" class="${r === 'guru' ? 'on' : ''}" data-act="lrole" data-r="guru">Masuk sebagai Guru</button><button style="flex:1" class="${r === 'admin' ? 'on' : ''}" data-act="lrole" data-r="admin">Admin Sekolah</button></div>
+      <form data-form="login">${r === 'admin' ? `<label class="f"><span>Email admin</span><input class="inp" type="email" name="user" required placeholder="admin@sekolah.id"></label>` : `<label class="f"><span>Username guru</span><input class="inp" name="user" required placeholder="username guru"></label>`}
+      <label class="f"><span>Password</span><input class="inp" type="password" name="pass" required placeholder="••••••••"></label>
+      <button class="btn">Masuk</button></form>
+      ${IS_PREVIEW ? `<div class="hint"><b>MODE PREVIEW (In-Memory Demo)</b><br>• Admin: <b>admin@sekolah.id</b> / <b>admin123</b><br>• Guru: <b>guru</b> / <b>guru123</b><div class="qlogin"><button type="button" data-act="qlogin" data-r="guru">Isi Guru Demo</button><button type="button" data-act="qlogin" data-r="admin">Isi Admin Demo</button></div></div>` : ''}
+      </div></div>`;
     icons();
     return;
   }
-  const ms = myMenu(), set = D().settings;
-  const pageTitle = ms.find(x => x.id === S.page)?.label || 'Dashboard';
-  const curIcon = ms.find(x => x.id === S.page)?.icon || 'layout-dashboard';
-  const ids = new Set(visJadwal().map(j => j.id));
-  const ljkAll = D().ljk.filter(l => ids.has(l.jadwal_id)).length;
-  const hsAll = D().hasil.filter(h => ids.has(h.jadwal_id)).length;
-  const scanPct = ljkAll ? Math.round(hsAll / ljkAll * 100) : 0;
+  const menu = myMenu();
+  const activeMenu = menu.find(m => m.id === S.page) || menu[0];
+  const js = visJadwal(), ids = new Set(js.map(j => j.id));
+  const ljkTot = D().ljk.filter(l => ids.has(l.jadwal_id)).length;
+  const hasilTot = D().hasil.filter(h => ids.has(h.jadwal_id)).length;
+  const pct = ljkTot ? Math.round(hasilTot / ljkTot * 100) : 0;
 
   root.innerHTML = `<div class="shell">
     <aside class="side">
       <div class="brand-cap">
         <div class="brand">
-          <div class="logo">${ic('scan-line', 22)}</div>
-          <div class="brand-txt"><b>Scan LJK</b><small>Sistem Ujian Sekolah</small></div>
+          <div class="logo">${ic('scan-line', 21)}</div>
+          <div class="brand-txt"><b>Scan LJK</b><small>Sistem Koreksi Ujian</small></div>
         </div>
       </div>
-      <button class="side-cta" data-act="go" data-p="scan">${ic('scan-line', 16)}Scan LJK Baru</button>
+
+      <button class="side-cta" data-act="go" data-p="scan">${ic('plus', 17)}Scan LJK Baru</button>
+
       <div class="nav-list">
-        ${ms.map(m => `<button class="nav ${S.page === m.id ? 'on' : ''}" data-act="go" data-p="${m.id}">${ic(m.icon, 18)}<span>${m.label}</span></button>`).join('')}
+        ${menu.map(m => `<button class="nav ${S.page === m.id ? 'on' : ''}" data-act="go" data-p="${m.id}">${ic(m.icon, 18)}<span>${m.label}</span></button>`).join('')}
       </div>
+
+      <div style="flex:1"></div>
+
       <div class="side-storage">
-        <div class="st-hd"><span>Progres Scan LJK</span>${ic('cloud', 14)}</div>
-        <div class="st-row">${ic('scan-line', 15)}<span>${hsAll} / ${ljkAll} LJK</span></div>
-        <div class="st-bar"><i style="width:${scanPct}%"></i></div>
-        <small>${scanPct}% lembar jawaban telah dikoreksi</small>
+        <div class="st-hd"><span>Progres Scan LJK</span>${ic('cloud', 13)}</div>
+        <div class="st-row"><span style="color:var(--green)">●</span><span>${hasilTot} / ${ljkTot} LJK discan</span></div>
+        <div class="st-bar"><i style="width:${pct}%"></i></div>
+        <small>${pct}% lembar jawaban terkoreksi</small>
         <button class="st-link" data-act="go" data-p="rekap">Lihat Rekap ${ic('arrow-up-right', 13)}</button>
       </div>
+
       <button class="nav nav-out" data-act="logout">${ic('log-out', 18)}<span>Keluar</span></button>
     </aside>
-    <div class="main">
+
+    <main class="main">
       <div class="top">
-        <div class="top-title"><span class="top-badge">${ic(curIcon, 17)}</span><span>${esc(pageTitle)}</span></div>
+        <div class="top-title">
+          <span class="top-badge">${ic(activeMenu.icon, 18)}</span>
+          <span>${esc(activeMenu.label)}</span>
+        </div>
         ${IS_PREVIEW ? `<span class="preview-pill">MODE PREVIEW</span>` : ''}
-        <div class="search">${ic('search', 16)}<input id="qInput" placeholder="Cari siswa, ujian, kelas…" value="${esc(S.q)}"></div>
+        <div class="search">${ic('search', 16)}<input id="searchBox" placeholder="Cari siswa, ujian, kelas…" value="${esc(S.q)}"></div>
         <div class="tr">
-          <button class="ib" data-act="notif" title="Notifikasi">${ic('bell', 18)}<span class="dot"></span></button>
-          <div class="user" data-act="umenu"><div class="av">${initials(S.user.nama)}</div><div><b>${esc(S.user.nama)}</b><small>${esc(set.nama_sekolah || (isAdmin() ? 'Admin' : 'Guru'))}</small></div>${ic('chevron-down', 15)}</div>
-          ${S.ui.menu ? `<div class="menu">${isAdmin() ? `<button data-act="go" data-p="pengaturan">${ic('settings', 16)}Pengaturan Sekolah</button>` : ''}<button data-act="logout" style="color:#E11D48">${ic('log-out', 16)}Keluar</button></div>` : ''}
+          <button class="ib" title="Muat ulang data" data-act="refresh">${ic('refresh-cw', 18)}</button>
+          <button class="ib" title="Notifikasi" data-act="notif">${ic('bell', 18)}<span class="dot"></span></button>
+          <div class="user" data-act="userMenu">
+            <div class="av">${initials(S.user.nama)}</div>
+            <div><b>${esc(S.user.nama)}</b><small>${S.user.role === 'admin' ? 'Administrator' : 'Guru'}</small></div>
+            ${ic('chevron-down', 15)}
+          </div>
+          ${S.ui.menu ? `<div class="menu">${isAdmin() ? `<button data-act="go" data-p="pengaturan">${ic('settings', 16)}Pengaturan sekolah</button>` : ''}<button style="color:#E11D48" data-act="logout">${ic('log-out', 16)}Keluar</button></div>` : ''}
         </div>
       </div>
       <div id="view"></div>
-    </div>
-    <nav class="bnav">${['dashboard', 'jadwal', 'scan', 'rekap'].map(id => { const m = ms.find(x => x.id === id); return `<button class="${S.page === id ? 'on' : ''} ${id === 'scan' ? 'cen' : ''}" data-act="go" data-p="${id}">${ic(m.icon, 21)}</button>`; }).join('')}<button data-act="more">${ic('layout-grid', 21)}</button></nav>
+    </main>
+
+    <nav class="bnav">${['dashboard', 'jadwal', 'scan', 'rekap', 'more'].map(id => {
+      if (id === 'more') return `<button data-act="more">${ic('layout-grid', 20)}</button>`;
+      const m = menu.find(x => x.id === id);
+      return `<button class="${S.page === id ? 'on' : ''} ${id === 'scan' ? 'cen' : ''}" data-act="go" data-p="${id}">${ic(m.icon, 20)}</button>`;
+    }).join('')}</nav>
   </div>`;
   renderView();
-  icons();
 }
 
 function renderView() {
   const v = $('#view');
   if (!v) return;
-  if (!myMenu().some(m => m.id === S.page)) S.page = 'dashboard';
-  if (S.page !== 'scan') { stopCam(); S.scanR = null; }
-  const map = { dashboard: pgDashboard, guru: pgGuru, siswa: pgSiswa, kelas: pgKelas, jadwal: pgJadwal, scan: pgScan, rekap: pgRekap, pengaturan: pgPengaturan };
+  const map = {
+    dashboard: pgDashboard,
+    guru: pgGuru,
+    siswa: pgSiswa,
+    kelas: pgKelas,
+    jadwal: pgJadwal,
+    scan: pgScan,
+    rekap: pgRekap,
+    pengaturan: pgPengaturan
+  };
   v.innerHTML = (map[S.page] || pgDashboard)();
-  if (S.page === 'scan' && S.scanR) renderResult();
   icons();
+  if (S.page === 'scan') {
+    if (S.scanR) renderResult();
+    if (S.ui.scanMode === 'cam' && S.cam && $('#camVideo')) {
+      $('#camVideo').srcObject = S.cam;
+      $('#camVideo').play();
+      $('#camHint')?.remove();
+      liveStart();
+    }
+  }
 }
 
-/* ===================== EVENT HANDLERS (DELEGASI) ===================== */
-const rootEl = $('#root');
-rootEl.addEventListener('click', async e => {
-  if (!e.target.closest('.tr')) S.ui.menu = false;
-  const b = e.target.closest('[data-act]');
-  if (!b) return;
-  const { act } = b.dataset;
-  if (act === 'go') { S.page = b.dataset.p; S.q = ''; S.ui.menu = false; closeModal(); render(); }
-  else if (act === 'lrole') { S.ui.lrole = b.dataset.r; render(); }
-  else if (act === 'qlogin' && IS_PREVIEW) {
-    if (b.dataset.r === 'admin') await loginAdmin(MEM.adminAuth.email, MEM.adminAuth.password);
-    else { const g = MEM.guru[0]; await loginGuru(g.username, g.password); }
-    await loadAll();
+/* ===================== EVENT HANDLERS ===================== */
+$('#ljkApp').addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]');
+  if (!e.target.closest('.user') && !e.target.closest('.menu') && S.ui.menu) {
+    S.ui.menu = false;
+    $('#ljkApp .menu')?.remove();
+  }
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'go') {
+    if (S.page === 'scan' && el.dataset.p !== 'scan') stopCam();
+    S.page = el.dataset.p;
+    S.ui.menu = false;
     render();
   }
-  else if (act === 'logout') await logout();
-  else if (act === 'umenu') { S.ui.menu = !S.ui.menu; render(); }
+  else if (act === 'lrole') { S.ui.lrole = el.dataset.r; render(); }
+  else if (act === 'qlogin') {
+    if (!IS_PREVIEW) return;
+    S.ui.lrole = el.dataset.r;
+    render();
+    const f = $('[data-form="login"]');
+    f.user.value = el.dataset.r === 'admin' ? MEM.adminAuth.email : 'guru';
+    f.pass.value = el.dataset.r === 'admin' ? MEM.adminAuth.password : 'guru123';
+    f.requestSubmit();
+  }
+  else if (act === 'logout') logout();
+  else if (act === 'userMenu') { S.ui.menu = !S.ui.menu; render(); }
+  else if (act === 'refresh') { await guard(loadAll, 'Memuat ulang…'); render(); toast('Data diperbarui'); }
+  else if (act === 'notif') {
+    const js = visJadwal(), ids = new Set(js.map(j => j.id));
+    const bel = D().ljk.filter(l => ids.has(l.jadwal_id) && !D().hasil.some(h => h.ljk_id === l.id)).length;
+    toast(`${bel} LJK belum discan • ${js.filter(j => j.status !== 'selesai').length} jadwal aktif`);
+  }
+  else if (act === 'more') {
+    const extra = myMenu().filter(m => !['dashboard', 'jadwal', 'scan', 'rekap'].includes(m.id));
+    openModal(`<h3>Menu lainnya</h3><div class="more">${extra.map(m => `<button data-act="go" data-p="${m.id}" onclick="document.getElementById('modal')?.remove()">${ic(m.icon, 18)}${m.label}</button>`).join('')}</div>`);
+  }
   else if (act === 'closeModal') closeModal();
-  else if (act === 'pg') { S.ui.pg[b.dataset.k] = +b.dataset.p; renderView(); }
-  else if (act === 'guruForm') guruForm(b.dataset.id);
-  else if (act === 'siswaForm') siswaForm(b.dataset.id);
-  else if (act === 'kelasForm') kelasForm(b.dataset.id);
-  else if (act === 'jadwalForm') jadwalForm(b.dataset.id);
-  else if (act === 'jdOpen') jdOpen(b.dataset.id);
-  else if (act === 'tpl') dlTemplate(b.dataset.t);
-  else if (act === 'rkMode') { S.ui.rekap.mode = b.dataset.m; renderView(); }
-  else if (act === 'rkDetail') rkDetail(b.dataset.id);
-  else if (act === 'rkXlsx') rkExport('xlsx');
-  else if (act === 'rkPrint') rkExport('print');
-  else if (act === 'scanMode') { if (b.dataset.m !== 'cam') stopCam(); S.ui.scanMode = b.dataset.m; renderView(); }
-  else if (act === 'camStart') startCam();
-  else if (act === 'camSnap') snap();
-  else if (act === 'autoToggle') { S.ui.autoCap = !S.ui.autoCap; $('#autoBtn').textContent = S.ui.autoCap ? 'Auto-ambil: ON' : 'Auto-ambil: OFF'; }
-  else if (act === 'simScan') simulateScan();
-  else if (act === 'scanCancel') { S.scanR = null; LIVE.cool = Date.now() + 2500; renderResult(); }
-  else if (act === 'scanSave') saveResult();
-  else if (act === 'scanSetIsianPreset') {
-    if (!S.scanR) return;
-    const idx = +b.dataset.i, val = Number(b.dataset.v);
-    S.scanR.isianScores[idx] = val;
-    const inp = $(`[data-bind="scanIsian"][data-i="${idx}"]`);
-    if (inp) inp.value = val;
-    const row = b.closest('.isian-status-row');
-    if (row) {
-      const btns = $$('button', row);
-      btns.forEach((btn, bi) => {
-        btn.className = btn === b ? (bi === 0 ? 'on-b' : bi === 1 ? 'on-s' : 'on-k') : '';
-      });
-    }
-    refreshResult();
-  }
-  else if (act === 'scanSetUraianPreset') {
-    if (!S.scanR) return;
-    const idx = +b.dataset.i, val = Number(b.dataset.v);
-    S.scanR.uraianScores[idx] = val;
-    const inp = $(`[data-bind="scanUraian"][data-i="${idx}"]`);
-    if (inp) inp.value = val;
-    const row = b.closest('.isian-status-row');
-    if (row) {
-      const btns = $$('button', row);
-      btns.forEach((btn, bi) => {
-        btn.className = btn === b ? (bi === 0 ? 'on-b' : bi === 1 ? 'on-s' : 'on-k') : '';
-      });
-    }
-    refreshResult();
-  }
-  else if (act === 'jdSetScorePreset') {
-    const idx = +b.dataset.i, val = Number(b.dataset.v);
-    const inp = $(`[data-uscore="${idx}"]`);
-    if (inp) inp.value = val;
-    const row = b.closest('.isian-status-row');
-    if (row) {
-      const btns = $$('button', row);
-      btns.forEach((btn, bi) => {
-        btn.className = btn === b ? (bi === 0 ? 'on-b' : bi === 1 ? 'on-s' : 'on-k') : '';
-      });
+  else if (act === 'pg') { S.ui.pg[el.dataset.k] = +el.dataset.p; renderView(); }
+  else if (act === 'guruForm') guruForm(el.dataset.id);
+  else if (act === 'siswaForm') siswaForm(el.dataset.id);
+  else if (act === 'kelasForm') kelasForm(el.dataset.id);
+  else if (act === 'jadwalForm') jadwalForm(el.dataset.id);
+  else if (act === 'tpl') dlTemplate(el.dataset.t);
+  else if (act === 'del') {
+    const k = el.dataset.k, id = el.dataset.id;
+    const msg = {
+      guru: 'Hapus guru ini? Jadwal miliknya tetap ada.',
+      siswa: 'Hapus siswa beserta LJK dan nilainya?',
+      kelas: 'Hapus kelas ini?',
+      jadwal: 'Hapus jadwal beserta kunci jawaban, LJK, dan seluruh nilainya?'
+    }[k];
+    if (await confirmBox(msg)) {
+      await guard(async () => {
+        await dbDelete(k, id);
+        await loadAll();
+      }, 'Menghapus…');
+      render();
+      toast('Data dihapus');
     }
   }
   else if (act === 'themePreset') {
-    const { pri, outer, deco1, deco2 } = b.dataset;
-    const f = b.closest('form');
+    const { pri, outer, deco1, deco2 } = el.dataset;
+    const f = $('[data-form="settings"]');
     if (f) {
-      f.theme_pri.value = pri; $('#txtThemePri').value = pri;
-      f.theme_outer.value = outer; $('#txtThemeOuter').value = outer;
-      f.theme_deco1.value = deco1; $('#txtThemeDeco1').value = deco1;
-      f.theme_deco2.value = deco2; $('#txtThemeDeco2').value = deco2;
-      $$('[data-act="themePreset"]', f).forEach(c => c.classList.remove('on'));
-      b.classList.add('on');
+      f.theme_pri.value = pri;
+      f.theme_outer.value = outer;
+      f.theme_deco1.value = deco1;
+      f.theme_deco2.value = deco2;
+      if ($('#txtThemePri')) $('#txtThemePri').value = pri;
+      if ($('#txtThemeOuter')) $('#txtThemeOuter').value = outer;
+      if ($('#txtThemeDeco1')) $('#txtThemeDeco1').value = deco1;
+      if ($('#txtThemeDeco2')) $('#txtThemeDeco2').value = deco2;
+      $$('[data-act="themePreset"]').forEach(b => b.classList.toggle('on', b === el));
     }
     applyTheme({ theme_pri: pri, theme_outer: outer, theme_deco1: deco1, theme_deco2: deco2 });
+    toast('Tema pratinjau diterapkan. Klik Simpan Pengaturan untuk menyimpan permanen.');
   }
   else if (act === 'themeReset') {
     const def = THEME_PRESETS[0];
-    const f = b.closest('form');
+    const f = $('[data-form="settings"]');
     if (f) {
-      f.theme_pri.value = def.pri; $('#txtThemePri').value = def.pri;
-      f.theme_outer.value = def.outer; $('#txtThemeOuter').value = def.outer;
-      f.theme_deco1.value = def.deco1; $('#txtThemeDeco1').value = def.deco1;
-      f.theme_deco2.value = def.deco2; $('#txtThemeDeco2').value = def.deco2;
-      $$('[data-act="themePreset"]', f).forEach((c, idx) => c.classList.toggle('on', idx === 0));
+      f.theme_pri.value = def.pri;
+      f.theme_outer.value = def.outer;
+      f.theme_deco1.value = def.deco1;
+      f.theme_deco2.value = def.deco2;
+      if ($('#txtThemePri')) $('#txtThemePri').value = def.pri;
+      if ($('#txtThemeOuter')) $('#txtThemeOuter').value = def.outer;
+      if ($('#txtThemeDeco1')) $('#txtThemeDeco1').value = def.deco1;
+      if ($('#txtThemeDeco2')) $('#txtThemeDeco2').value = def.deco2;
+      $$('[data-act="themePreset"]').forEach((b, i) => b.classList.toggle('on', i === 0));
     }
     applyTheme({ theme_pri: def.pri, theme_outer: def.outer, theme_deco1: def.deco1, theme_deco2: def.deco2 });
     toast('Warna dikembalikan ke default');
   }
-  else if (act === 'notif') {
-    const ids = new Set(visJadwal().map(j => j.id));
-    const nL = D().ljk.filter(l => ids.has(l.jadwal_id)).length, nH = D().hasil.filter(h => ids.has(h.jadwal_id)).length;
-    openModal(`<h3>Ringkasan Aktivitas</h3><div class="info">Terdapat <b>${nL - nH}</b> lembar LJK belum discan dari total <b>${nL}</b> LJK terdaftar.</div><div class="macts"><button class="btn" data-act="closeModal">Tutup</button></div>`);
-  }
-  else if (act === 'more') {
-    openModal(`<h3>Menu Lainnya</h3><div class="more">${myMenu().filter(m => !['dashboard', 'jadwal', 'scan', 'rekap'].includes(m.id)).map(m => `<button data-act="go" data-p="${m.id}">${ic(m.icon, 18)}${m.label}</button>`).join('')}<button style="color:#E11D48" data-act="logout">${ic('log-out', 18)}Keluar</button></div>`);
-  }
-  else if (act === 'del') {
-    const { k, id } = b.dataset;
-    const msg = {
-      guru: 'Hapus akun guru ini?',
-      siswa: 'Hapus siswa beserta LJK dan hasil scannya?',
-      kelas: 'Hapus kelas ini? Pastikan tidak ada siswa atau jadwal yang masih memakai kelas ini.',
-      jadwal: 'Hapus jadwal beserta seluruh kunci, LJK, dan hasil scannya?'
-    }[k];
-    if (!(await confirmBox(msg))) return;
-    if (await guard(async () => {
-      await dbDelete(k, id);
-      await loadAll();
-      return true;
-    }, 'Menghapus…')) {
-      toast('Data dihapus');
-      renderView();
-    }
-  }
-  /* aksi di modal detail jadwal */
-  else if (act === 'jdTab') { S.ui.jd.tab = b.dataset.t; jdRender(); }
-  else if (act === 'jdPaket') { S.ui.jd.paket = b.dataset.p; jdRender(); }
+  else if (act === 'jdOpen') jdOpen(el.dataset.id);
+  else if (act === 'jdTab') { S.ui.jd.tab = el.dataset.t; jdRender(); }
+  else if (act === 'jdPaket') { S.ui.jd.paket = el.dataset.p; jdRender(); }
   else if (act === 'jdAddPaket') {
-    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id);
-    const nx = 'ABCD'.split('').find(p => !jd.draft[p]);
-    if (!nx) return;
-    jd.draft[nx] = Array(j.jumlah_soal).fill('');
-    jd.draftIsian[nx] = normalizeList([], Number(j.jumlah_isian || 0), jd.skorIsianDef ?? j.skor_isian ?? 2);
-    jd.draftUraian[nx] = normalizeList([], Number(j.jumlah_uraian || 0), jd.skorUraianDef ?? j.skor_uraian ?? 5);
-    jd.paket = nx;
-    jdRender();
+    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), next = ['A', 'B', 'C', 'D'].find(p => !jd.draft[p]);
+    if (next) {
+      jd.draft[next] = Array(j.jumlah_soal).fill('');
+      jd.draftIsian[next] = normalizeList([], Number(j.jumlah_isian || 0), jd.skorIsianDef ?? j.skor_isian ?? 2);
+      jd.draftUraian[next] = normalizeList([], Number(j.jumlah_uraian || 0), jd.skorUraianDef ?? j.skor_uraian ?? 5);
+      jd.paket = next;
+      jdRender();
+    }
   }
   else if (act === 'jdDelPaket') {
     const jd = S.ui.jd;
-    if (ljkOf(jd.id).some(l => l.paket === jd.paket)) return toast('Tidak bisa hapus paket yang sedang dipakai LJK siswa', 'err');
     delete jd.draft[jd.paket];
     delete jd.draftIsian[jd.paket];
     delete jd.draftUraian[jd.paket];
@@ -2894,24 +2822,28 @@ rootEl.addEventListener('click', async e => {
     jdRender();
   }
   else if (act === 'jdKey') {
-    const jd = S.ui.jd, q = +b.dataset.q, L = b.dataset.l, arr = jd.draft[jd.paket];
-    arr[q] = arr[q] === L ? '' : L;
-    $$(`.bub[data-q="${q}"]`, b.closest('.kq')).forEach(x => x.classList.toggle('on', x.dataset.l === arr[q]));
-    $('#jdCount').textContent = `${arr.filter(Boolean).length}/${arr.length} terisi`;
+    const jd = S.ui.jd, q = +el.dataset.q, L = el.dataset.l;
+    jd.draft[jd.paket][q] = jd.draft[jd.paket][q] === L ? '' : L;
+    el.parentElement.querySelectorAll('.bub').forEach(b => b.classList.toggle('on', b.dataset.l === jd.draft[jd.paket][q]));
+    const j = D().jadwal.find(x => x.id === jd.id);
+    $('#jdCount').textContent = `${jd.draft[jd.paket].filter(Boolean).length}/${j.jumlah_soal} terisi`;
   }
   else if (act === 'jdPaste') {
-    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id);
-    const s = ($('#jdPaste')?.value || '').toUpperCase().replace(new RegExp(`[^${LET.slice(0, j.jumlah_opsi)}]`, 'g'), '');
-    if (!s) return toast('Tidak ada huruf kunci yang valid', 'err');
-    jd.draft[jd.paket] = Array.from({ length: j.jumlah_soal }, (_, i) => s[i] || jd.draft[jd.paket][i] || '');
+    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), allow = LET.slice(0, j.jumlah_opsi);
+    const ch = ($('#jdPaste')?.value || '').toUpperCase().split('').filter(c => allow.includes(c));
+    if (!ch.length) return toast(`Tidak ada huruf ${allow.split('').join('/')} ditemukan`, 'err');
+    ch.slice(0, j.jumlah_soal).forEach((c, i) => jd.draft[jd.paket][i] = c);
     jdRender();
-    toast(`${Math.min(s.length, j.jumlah_soal)} jawaban diterapkan`);
   }
   else if (act === 'jdSaveKey') {
-    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id);
+    const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), ps = Object.keys(jd.draft);
     const ni = Number(j.jumlah_isian || 0);
     const nu = Number(j.jumlah_uraian || 0);
-    if (await guard(async () => {
+    if (j.jumlah_soal > 0) {
+      const inc = ps.find(p => jd.draft[p].filter(Boolean).length !== j.jumlah_soal);
+      if (inc) return toast(`Kunci PG Paket ${inc} belum lengkap`, 'err');
+    }
+    const ok = await guard(async () => {
       await dbUpdate('jadwal', j.id, {
         skor_isian: Number(jd.skorIsianDef ?? j.skor_isian ?? 2),
         skor_salah_isian: Number(jd.skorSalahIsian ?? j.skor_salah_isian ?? 0),
@@ -2920,33 +2852,53 @@ rootEl.addEventListener('click', async e => {
         skor_salah_uraian: Number(jd.skorSalahUraian ?? j.skor_salah_uraian ?? 0),
         skor_kosong_uraian: Number(jd.skorKosongUraian ?? j.skor_kosong_uraian ?? 0)
       });
+      await reload(['jadwal']);
+      const jFresh = D().jadwal.find(x => x.id === j.id);
       const ex = D().kunci.filter(k => k.jadwal_id === j.id);
-      for (const k of ex) if (!jd.draft[k.paket]) await dbDelete('kunci', k.id);
-      for (const p of Object.keys(jd.draft)) {
+      for (const k of ex) if (!ps.includes(k.paket)) await dbDelete('kunci', k.id);
+      for (const p of ps) {
         const cur = ex.find(k => k.paket === p);
-        const payload = {
-          jawaban: jd.draft[p],
-          isian: normalizeList(jd.draftIsian[p], ni, jd.skorIsianDef ?? j.skor_isian ?? 2),
-          uraian: normalizeList(jd.draftUraian[p], nu, jd.skorUraianDef ?? j.skor_uraian ?? 5)
-        };
-        if (cur) await dbUpdate('kunci', cur.id, payload);
-        else await dbInsert('kunci', [{ jadwal_id: j.id, paket: p, ...payload }]);
+        const isianPayload = normalizeList(jd.draftIsian[p], ni, jFresh.skor_isian ?? 2);
+        const uraianPayload = normalizeList(jd.draftUraian[p], nu, jFresh.skor_uraian ?? 5);
+        if (cur) await dbUpdate('kunci', cur.id, { jawaban: jd.draft[p], isian: isianPayload, uraian: uraianPayload });
+        else await dbInsert('kunci', [{ jadwal_id: j.id, paket: p, jawaban: jd.draft[p], isian: isianPayload, uraian: uraianPayload }]);
       }
-      await reload(['jadwal', 'kunci']);
+      await reload(['kunci']);
+      for (const h of hasilOf(j.id)) {
+        const l = D().ljk.find(x => x.id === h.ljk_id);
+        if (l) {
+          const iSc = h.nilai_isian || l.nilai_isian || [];
+          const uSc = h.nilai_uraian || l.nilai_uraian || [];
+          await dbUpdate('hasil', h.id, scoreAnswers(h.jawaban, kunciOf(j.id, l.paket), jFresh, iSc, kunciIsianOf(j.id, l.paket), uSc, kunciUraianOf(j.id, l.paket)));
+        }
+      }
+      await reload(['hasil']);
       return true;
-    }, 'Menyimpan kunci jawaban…')) {
-      toast('Kunci jawaban PG, Isian & Uraian tersimpan');
-      jdRender();
-    }
+    }, 'Menyimpan kunci jawaban…');
+    if (ok) { toast('Kunci jawaban (PG, Isian & Uraian) tersimpan'); jdRender(); }
   }
   else if (act === 'jdEditScore') {
-    S.ui.jd.editScoreLjkId = b.dataset.id;
-    S.ui.jd.editScoreKind = b.dataset.kind || 'isian';
+    S.ui.jd.editScoreLjkId = el.dataset.id;
+    S.ui.jd.editScoreKind = el.dataset.kind || 'isian';
     jdRender();
   }
   else if (act === 'jdCloseScore') {
     S.ui.jd.editScoreLjkId = null;
     jdRender();
+  }
+  else if (act === 'jdSetScorePreset') {
+    const idx = +el.dataset.i;
+    const val = Number(el.dataset.v);
+    const inp = $(`[data-uscore="${idx}"]`);
+    if (inp) inp.value = val;
+    const row = el.parentElement;
+    if (row) {
+      $$('button', row).forEach(b => b.className = '');
+      const buttons = $$('button', row);
+      if (el === buttons[0]) el.className = 'on-b';
+      else if (el === buttons[1]) el.className = 'on-s';
+      else if (el === buttons[2]) el.className = 'on-k';
+    }
   }
   else if (act === 'jdSaveScore') {
     const jd = S.ui.jd;
@@ -2956,7 +2908,7 @@ rootEl.addEventListener('click', async e => {
     const isKindIsian = jd.editScoreKind === 'isian';
     const count = isKindIsian ? Number(j.jumlah_isian || 0) : Number(j.jumlah_uraian || 0);
     const kList = isKindIsian ? kunciIsianOf(j.id, l.paket) : kunciUraianOf(j.id, l.paket);
-    const defSkor = isKindIsian ? Number(j.skor_isian ?? 2) : Number(j.skor_uraian ?? 5);
+    const defSkor = isKindIsian ? (j.skor_isian ?? 2) : (j.skor_uraian ?? 5);
     const sSalah = Number(isKindIsian ? (j.skor_salah_isian ?? 0) : (j.skor_salah_uraian ?? 0));
     const sKosong = Number(isKindIsian ? (j.skor_kosong_isian ?? 0) : (j.skor_kosong_uraian ?? 0));
     const minAllowed = Math.min(0, sSalah, sKosong);
@@ -2969,24 +2921,16 @@ rootEl.addEventListener('click', async e => {
     const ok = await guard(async () => {
       const patch = isKindIsian ? { nilai_isian: scores } : { nilai_uraian: scores };
       await dbUpdate('ljk', l.id, patch);
-      const exH = D().hasil.find(h => h.ljk_id === l.id);
+      const exH = D().hasil.find(x => x.ljk_id === l.id);
       if (exH) {
-        const nextIsian = isKindIsian ? scores : (exH.nilai_isian || l.nilai_isian || []);
-        const nextUraian = !isKindIsian ? scores : (exH.nilai_uraian || l.nilai_uraian || []);
-        const sc = scoreAnswers(
-          exH.jawaban || [],
-          kunciOf(j.id, l.paket),
-          j,
-          nextIsian,
-          kunciIsianOf(j.id, l.paket),
-          nextUraian,
-          kunciUraianOf(j.id, l.paket)
-        );
-        await dbUpdate('hasil', exH.id, { nilai_isian: nextIsian, nilai_uraian: nextUraian, ...sc });
+        const iSc = isKindIsian ? scores : (exH.nilai_isian || l.nilai_isian || []);
+        const uSc = isKindIsian ? (exH.nilai_uraian || l.nilai_uraian || []) : scores;
+        const sc = scoreAnswers(exH.jawaban, kunciOf(j.id, l.paket), j, iSc, kunciIsianOf(j.id, l.paket), uSc, kunciUraianOf(j.id, l.paket));
+        await dbUpdate('hasil', exH.id, { ...patch, ...sc });
       }
       await reload(['ljk', 'hasil']);
       return true;
-    }, 'Menyimpan skor…');
+    }, `Menyimpan skor ${isKindIsian ? 'isian' : 'uraian'}…`);
     if (ok) {
       toast(`Skor ${isKindIsian ? 'isian' : 'uraian'} tersimpan`);
       jd.editScoreLjkId = null;
@@ -2995,8 +2939,8 @@ rootEl.addEventListener('click', async e => {
   }
   else if (act === 'jdGen') {
     const jd = S.ui.jd, j = D().jadwal.find(x => x.id === jd.id), ps = Object.keys(jd.draft).sort();
-    const ex = ljkOf(j.id), have = new Set(ex.map(l => l.siswa_id));
-    let no = ex.reduce((m, l) => Math.max(m, l.nomor_ljk), 0);
+    const ls = ljkOf(j.id), have = new Set(ls.map(l => l.siswa_id));
+    let no = ls.reduce((m, l) => Math.max(m, l.nomor_ljk || 0), 0);
     const sis = D().siswa.filter(s => s.kelas_id === j.kelas_id && s.aktif !== false && !have.has(s.id)).sort((a, b) => a.nama.localeCompare(b.nama));
     const rows = sis.map((s, i) => ({
       jadwal_id: j.id,
@@ -3007,305 +2951,370 @@ rootEl.addEventListener('click', async e => {
       nilai_isian: [],
       nilai_uraian: []
     }));
-    if (await guard(async () => {
+    const ok = await guard(async () => {
       await dbInsert('ljk', rows);
       await reload(['ljk']);
       return true;
-    }, 'Membuat LJK…')) {
-      toast(`${rows.length} LJK dibuat`);
+    }, 'Membuat LJK…');
+    if (ok) { toast(`${rows.length} LJK dibuat`); jdRender(); }
+  }
+  else if (act === 'jdDelLjk') {
+    if (await confirmBox('Hapus LJK siswa ini?')) {
+      await guard(async () => {
+        await dbDelete('ljk', el.dataset.id);
+        await reload(['ljk', 'hasil']);
+      }, 'Menghapus…');
       jdRender();
     }
   }
-  else if (act === 'jdPrintAll') printLJK(ljkOf(S.ui.jd.id).sort((a, b) => a.nomor_ljk - b.nomor_ljk));
-  else if (act === 'jdPrint') printLJK(D().ljk.filter(l => l.id === b.dataset.id));
-  else if (act === 'jdDelLjk') {
-    if (!(await confirmBox('Hapus LJK siswa ini?'))) return;
-    if (await guard(async () => {
-      await dbDelete('ljk', b.dataset.id);
-      await reload(['ljk', 'hasil']);
-      return true;
-    }, 'Menghapus…')) jdRender();
+  else if (act === 'jdPrint') printLJK([D().ljk.find(l => l.id === el.dataset.id)]);
+  else if (act === 'jdPrintAll') printLJK(ljkOf(S.ui.jd.id).slice().sort((a, b) => a.nomor_ljk - b.nomor_ljk));
+  else if (act === 'scanMode') {
+    if (el.dataset.m !== 'cam') stopCam();
+    S.ui.scanMode = el.dataset.m;
+    renderView();
   }
+  else if (act === 'camStart') startCam();
+  else if (act === 'camSnap') snap();
+  else if (act === 'autoToggle') {
+    S.ui.autoCap = !S.ui.autoCap;
+    if ($('#autoBtn')) $('#autoBtn').textContent = S.ui.autoCap ? 'Auto-ambil: ON' : 'Auto-ambil: OFF';
+  }
+  else if (act === 'simScan') simulateScan();
+  else if (act === 'scanCancel') {
+    S.scanR = null;
+    LIVE.cool = Date.now() + 1800;
+    LIVE.stable = 0;
+    const keep = S.ui.scanMode === 'cam' && S.cam;
+    renderView();
+    if (keep) startCam();
+  }
+  else if (act === 'scanSetIsianPreset') {
+    const idx = +el.dataset.i;
+    const val = Number(el.dataset.v);
+    if (S.scanR && Array.isArray(S.scanR.isianScores)) {
+      S.scanR.isianScores[idx] = val;
+      renderResult();
+    }
+  }
+  else if (act === 'scanSetUraianPreset') {
+    const idx = +el.dataset.i;
+    const val = Number(el.dataset.v);
+    if (S.scanR && Array.isArray(S.scanR.uraianScores)) {
+      S.scanR.uraianScores[idx] = val;
+      renderResult();
+    }
+  }
+  else if (act === 'scanSave') saveResult();
+  else if (act === 'rkMode') { S.ui.rekap.mode = el.dataset.m; renderView(); }
+  else if (act === 'rkDetail') rkDetail(el.dataset.id);
+  else if (act === 'rkXlsx') rkExport('xlsx');
+  else if (act === 'rkPrint') rkExport('print');
 });
 
-rootEl.addEventListener('input', e => {
-  if (e.target.id === 'qInput') {
-    S.q = e.target.value;
-    const p = e.target.selectionStart;
-    renderView();
-    const ni = $('#qInput');
-    if (ni) { ni.focus(); ni.setSelectionRange(p, p); }
-    return;
-  }
+$('#ljkApp').addEventListener('change', async e => {
   const b = e.target.dataset.bind;
-  if (b === 'themeLive') {
-    const f = e.target.closest('form');
-    if (!f) return;
-    const pri = f.theme_pri.value, outer = f.theme_outer.value, deco1 = f.theme_deco1.value, deco2 = f.theme_deco2.value;
-    $('#txtThemePri').value = pri;
-    $('#txtThemeOuter').value = outer;
-    $('#txtThemeDeco1').value = deco1;
-    $('#txtThemeDeco2').value = deco2;
-    $$('[data-act="themePreset"]', f).forEach(c => c.classList.remove('on'));
-    applyTheme({ theme_pri: pri, theme_outer: outer, theme_deco1: deco1, theme_deco2: deco2 });
-  } else if (b === 'jdIsianText') {
-    const jd = S.ui.jd;
-    if (!jd) return;
+  if (!b) return;
+  if (b === 'kelasF') { S.ui.kelasF = e.target.value; renderView(); }
+  else if (b === 'dashJ') { S.ui.dashJ = e.target.value; renderView(); }
+  else if (b === 'excel') { await importExcel(e.target.dataset.t, e.target.files[0]); e.target.value = ''; }
+  else if (b === 'jdPola') { S.ui.jd.pola = e.target.value; }
+  else if (b === 'jdIsianSkor') {
     const idx = +e.target.dataset.i;
-    if (jd.draftIsian[jd.paket]?.[idx]) jd.draftIsian[jd.paket][idx].teks = e.target.value;
-  } else if (b === 'jdIsianSkor') {
-    const jd = S.ui.jd;
-    if (!jd) return;
+    const p = S.ui.jd.paket;
+    if (S.ui.jd.draftIsian[p]?.[idx]) S.ui.jd.draftIsian[p][idx].skor = Math.max(0, Number(e.target.value || 0));
+  }
+  else if (b === 'jdSkorBenarIsian') {
+    const val = Math.max(0, Number(e.target.value || 0));
+    S.ui.jd.skorIsianDef = val;
+    const p = S.ui.jd.paket;
+    if (Array.isArray(S.ui.jd.draftIsian[p])) {
+      S.ui.jd.draftIsian[p].forEach(it => it.skor = val);
+    }
+    jdRender();
+  }
+  else if (b === 'jdSkorSalahIsian') {
+    S.ui.jd.skorSalahIsian = Number(e.target.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdSkorKosongIsian') {
+    S.ui.jd.skorKosongIsian = Number(e.target.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdUraianSkor') {
     const idx = +e.target.dataset.i;
-    if (jd.draftIsian[jd.paket]?.[idx]) jd.draftIsian[jd.paket][idx].skor = Math.max(0, Number(e.target.value) || 0);
-  } else if (b === 'jdSkorBenarIsian') {
-    const jd = S.ui.jd;
-    if (!jd) return;
-    const newDef = Math.max(0, Number(e.target.value) || 0);
-    const oldDef = jd.skorIsianDef;
-    jd.skorIsianDef = newDef;
-    Object.values(jd.draftIsian).forEach(list => {
-      list.forEach(item => {
-        if (Number(item.skor) === Number(oldDef)) item.skor = newDef;
-      });
-    });
-  } else if (b === 'jdSkorSalahIsian') {
-    if (S.ui.jd) S.ui.jd.skorSalahIsian = Number(e.target.value) || 0;
-  } else if (b === 'jdSkorKosongIsian') {
-    if (S.ui.jd) S.ui.jd.skorKosongIsian = Number(e.target.value) || 0;
-  } else if (b === 'jdUraianText') {
-    const jd = S.ui.jd;
-    if (!jd) return;
-    const idx = +e.target.dataset.i;
-    if (jd.draftUraian[jd.paket]?.[idx]) jd.draftUraian[jd.paket][idx].teks = e.target.value;
-  } else if (b === 'jdUraianSkor') {
-    const jd = S.ui.jd;
-    if (!jd) return;
-    const idx = +e.target.dataset.i;
-    if (jd.draftUraian[jd.paket]?.[idx]) jd.draftUraian[jd.paket][idx].skor = Math.max(0, Number(e.target.value) || 0);
-  } else if (b === 'jdSkorBenarUraian') {
-    const jd = S.ui.jd;
-    if (!jd) return;
-    const newDef = Math.max(0, Number(e.target.value) || 0);
-    const oldDef = jd.skorUraianDef;
-    jd.skorUraianDef = newDef;
-    Object.values(jd.draftUraian).forEach(list => {
-      list.forEach(item => {
-        if (Number(item.skor) === Number(oldDef)) item.skor = newDef;
-      });
-    });
-  } else if (b === 'jdSkorSalahUraian') {
-    if (S.ui.jd) S.ui.jd.skorSalahUraian = Number(e.target.value) || 0;
-  } else if (b === 'jdSkorKosongUraian') {
-    if (S.ui.jd) S.ui.jd.skorKosongUraian = Number(e.target.value) || 0;
-  } else if (b === 'scanIsian') {
-    if (!S.scanR) return;
+    const p = S.ui.jd.paket;
+    if (S.ui.jd.draftUraian[p]?.[idx]) S.ui.jd.draftUraian[p][idx].skor = Math.max(0, Number(e.target.value || 0));
+  }
+  else if (b === 'jdSkorBenarUraian') {
+    const val = Math.max(0, Number(e.target.value || 0));
+    S.ui.jd.skorUraianDef = val;
+    const p = S.ui.jd.paket;
+    if (Array.isArray(S.ui.jd.draftUraian[p])) {
+      S.ui.jd.draftUraian[p].forEach(it => it.skor = val);
+    }
+    jdRender();
+  }
+  else if (b === 'jdSkorSalahUraian') {
+    S.ui.jd.skorSalahUraian = Number(e.target.value || 0);
+    jdRender();
+  }
+  else if (b === 'jdSkorKosongUraian') {
+    S.ui.jd.skorKosongUraian = Number(e.target.value || 0);
+    jdRender();
+  }
+  else if (b === 'ljkPaket') {
+    await guard(async () => {
+      await dbUpdate('ljk', e.target.dataset.id, { paket: e.target.value });
+      await reload(['ljk']);
+    }, 'Mengubah paket…');
+    jdRender();
+  }
+  else if (b === 'scanJ') {
+    S.ui.scanJ = e.target.value;
+    S.scanR = null;
+    const keep = S.ui.scanMode === 'cam' && S.cam;
+    renderView();
+    if (keep) startCam();
+  }
+  else if (b === 'scanFile') { handleFile(e.target.files[0]); e.target.value = ''; }
+  else if (b === 'scanLjk') {
+    const ljk = D().ljk.find(l => l.id === e.target.value) || null, j = scanJ();
+    S.scanR.ljk = ljk;
+    S.scanR.key = ljk ? kunciOf(j.id, ljk.paket) : null;
+    S.scanR.isianKey = ljk ? kunciIsianOf(j.id, ljk.paket) : [];
+    S.scanR.uraianKey = ljk ? kunciUraianOf(j.id, ljk.paket) : [];
+    renderResult();
+  }
+  else if (b === 'ans') { S.scanR.answers[+e.target.dataset.q] = e.target.value; refreshResult(); }
+  else if (b === 'scanIsian') {
     const idx = +e.target.dataset.i;
     const j = scanJ();
     const maxS = Number(S.scanR.isianKey?.[idx]?.skor ?? j.skor_isian ?? 2);
-    const minS = Math.min(0, Number(j.skor_salah_isian ?? 0), Number(j.skor_kosong_isian ?? 0));
-    const v = Number(e.target.value);
-    S.scanR.isianScores[idx] = isNaN(v) ? Number(j.skor_kosong_isian ?? 0) : Math.max(minS, Math.min(maxS, v));
-    refreshResult();
-  } else if (b === 'scanUraian') {
-    if (!S.scanR) return;
+    const sSalah = Number(j.skor_salah_isian ?? 0);
+    const sKosong = Number(j.skor_kosong_isian ?? 0);
+    const minS = Math.min(0, sSalah, sKosong);
+    const val = Math.max(minS, Math.min(maxS, Number(e.target.value || 0)));
+    e.target.value = val;
+    S.scanR.isianScores[idx] = val;
+    renderResult();
+  }
+  else if (b === 'scanUraian') {
     const idx = +e.target.dataset.i;
     const j = scanJ();
     const maxS = Number(S.scanR.uraianKey?.[idx]?.skor ?? j.skor_uraian ?? 5);
-    const minS = Math.min(0, Number(j.skor_salah_uraian ?? 0), Number(j.skor_kosong_uraian ?? 0));
-    const v = Number(e.target.value);
-    S.scanR.uraianScores[idx] = isNaN(v) ? Number(j.skor_kosong_uraian ?? 0) : Math.max(minS, Math.min(maxS, v));
-    refreshResult();
+    const sSalah = Number(j.skor_salah_uraian ?? 0);
+    const sKosong = Number(j.skor_kosong_uraian ?? 0);
+    const minS = Math.min(0, sSalah, sKosong);
+    const val = Math.max(minS, Math.min(maxS, Number(e.target.value || 0)));
+    e.target.value = val;
+    S.scanR.uraianScores[idx] = val;
+    renderResult();
+  }
+  else if (b === 'rkJ') { S.ui.rekap.j = e.target.value; S.ui.rekap.kelas = ''; renderView(); }
+  else if (b === 'rkKelas') { S.ui.rekap.kelas = e.target.value; renderView(); }
+  else if (b === 'rkSiswa') { S.ui.rekap.siswa = e.target.value; renderView(); }
+});
+
+$('#ljkApp').addEventListener('input', e => {
+  if (e.target.id === 'searchBox') {
+    S.q = e.target.value;
+    S.ui.pg = {};
+    renderView();
+  } else if (e.target.dataset.bind === 'jdIsianText') {
+    const idx = +e.target.dataset.i;
+    const p = S.ui.jd?.paket;
+    if (p && S.ui.jd.draftIsian[p]?.[idx]) S.ui.jd.draftIsian[p][idx].teks = e.target.value;
+  } else if (e.target.dataset.bind === 'jdUraianText') {
+    const idx = +e.target.dataset.i;
+    const p = S.ui.jd?.paket;
+    if (p && S.ui.jd.draftUraian[p]?.[idx]) S.ui.jd.draftUraian[p][idx].teks = e.target.value;
+  } else if (e.target.dataset.bind === 'themeLive') {
+    const f = $('[data-form="settings"]');
+    if (!f) return;
+    const pri = f.theme_pri.value;
+    const outer = f.theme_outer.value;
+    const deco1 = f.theme_deco1.value;
+    const deco2 = f.theme_deco2.value;
+    if ($('#txtThemePri')) $('#txtThemePri').value = pri;
+    if ($('#txtThemeOuter')) $('#txtThemeOuter').value = outer;
+    if ($('#txtThemeDeco1')) $('#txtThemeDeco1').value = deco1;
+    if ($('#txtThemeDeco2')) $('#txtThemeDeco2').value = deco2;
+    $$('[data-act="themePreset"]').forEach(b => b.classList.remove('on'));
+    applyTheme({ theme_pri: pri, theme_outer: outer, theme_deco1: deco1, theme_deco2: deco2 });
   }
 });
 
-rootEl.addEventListener('change', async e => {
-  const t = e.target, b = t.dataset.bind;
-  if (!b) return;
-  if (b === 'kelasF') { S.ui.kelasF = t.value; renderView(); }
-  else if (b === 'dashJ') { S.ui.dashJ = t.value; renderView(); }
-  else if (b === 'rkJ') { S.ui.rekap.j = t.value; S.ui.rekap.kelas = ''; renderView(); }
-  else if (b === 'rkKelas') { S.ui.rekap.kelas = t.value; S.ui.rekap.siswa = ''; renderView(); }
-  else if (b === 'rkSiswa') { S.ui.rekap.siswa = t.value; renderView(); }
-  else if (b === 'scanJ') { S.ui.scanJ = t.value; S.scanR = null; renderView(); }
-  else if (b === 'scanFile') { handleFile(t.files[0]); t.value = ''; }
-  else if (b === 'excel') { importExcel(t.files[0], t.dataset.t); t.value = ''; }
-  else if (b === 'scanLjk') {
-    S.scanR.ljk = D().ljk.find(l => l.id === t.value) || null;
-    setResult(S.scanR);
-  }
-  else if (b === 'ans') { S.scanR.answers[+t.dataset.q] = t.value; refreshResult(); }
-  else if (b === 'jdPola') S.ui.jd.pola = t.value;
-  else if (b === 'ljkPaket') {
-    await guard(async () => {
-      await dbUpdate('ljk', t.dataset.id, { paket: t.value });
-      await reload(['ljk']);
-    }, 'Mengubah paket…');
-  }
-});
-
-rootEl.addEventListener('submit', async e => {
+$('#ljkApp').addEventListener('submit', async e => {
   e.preventDefault();
-  const f = e.target, kind = f.dataset.form;
-  if (!kind) return;
-  const fd = Object.fromEntries(new FormData(f).entries());
-  if (kind === 'login') {
-    if (await guard(async () => {
-      if (S.ui.lrole === 'admin') await loginAdmin(fd.email, fd.password);
-      else await loginGuru(fd.username, fd.password);
+  const f = e.target, type = f.dataset.form, d = Object.fromEntries(new FormData(f));
+  if (type === 'login') {
+    const ok = await guard(async () => {
+      if (S.ui.lrole === 'admin') await loginAdmin(d.user, d.pass);
+      else await loginGuru(d.user, d.pass);
       await loadAll();
       return true;
-    }, 'Masuk…')) render();
-    return;
+    }, 'Memeriksa akun…');
+    if (ok) render();
   }
-  if (kind === 'guru') {
-    const row = { nip: fd.nip.trim(), nama: fd.nama.trim(), username: fd.username.trim(), aktif: fd.aktif === '1' };
-    if (fd.password) row.password = fd.password;
-    if (await guard(async () => {
-      if (fd.id) await dbUpdate('guru', fd.id, row);
+  else if (type === 'guru') {
+    const row = { nip: d.nip.trim(), nama: d.nama.trim(), username: d.username.trim(), aktif: d.aktif === '1' };
+    if (d.password) row.password = d.password;
+    const ok = await guard(async () => {
+      if (d.id) await dbUpdate('guru', d.id, row);
       else await dbInsert('guru', [row]);
       await reload(['guru']);
       return true;
-    }, 'Menyimpan…')) {
-      toast('Data guru tersimpan');
-      closeModal();
-      renderView();
-    }
-  } else if (kind === 'siswa') {
-    const row = { nis: fd.nis.trim(), nisn: fd.nisn.trim(), nama: fd.nama.trim(), kelas_id: fd.kelas_id, jenis_kelamin: fd.jenis_kelamin, aktif: fd.aktif === '1' };
-    if (await guard(async () => {
-      if (fd.id) await dbUpdate('siswa', fd.id, row);
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); renderView(); toast('Data guru tersimpan'); }
+  }
+  else if (type === 'siswa') {
+    const row = { nis: d.nis.trim(), nisn: d.nisn.trim(), nama: d.nama.trim(), kelas_id: d.kelas_id, jenis_kelamin: d.jenis_kelamin, aktif: d.aktif === '1' };
+    const ok = await guard(async () => {
+      if (d.id) await dbUpdate('siswa', d.id, row);
       else await dbInsert('siswa', [row]);
       await reload(['siswa']);
       return true;
-    }, 'Menyimpan…')) {
-      toast('Data siswa tersimpan');
-      closeModal();
-      renderView();
-    }
-  } else if (kind === 'kelas') {
-    const row = { nama: fd.nama.trim(), keterangan: fd.keterangan.trim() };
-    if (await guard(async () => {
-      if (fd.id) await dbUpdate('kelas', fd.id, row);
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); renderView(); toast('Data siswa tersimpan'); }
+  }
+  else if (type === 'kelas') {
+    const row = { nama: d.nama.trim(), keterangan: d.keterangan.trim() };
+    const ok = await guard(async () => {
+      if (d.id) await dbUpdate('kelas', d.id, row);
       else await dbInsert('kelas', [row]);
       await reload(['kelas', 'siswa', 'jadwal']);
       return true;
-    }, 'Menyimpan…')) {
-      toast('Kelas tersimpan');
-      closeModal();
-      renderView();
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); renderView(); toast('Data kelas tersimpan'); }
+  }
+  else if (type === 'jadwal') {
+    const jSoal = +d.jumlah_soal || 0;
+    const jIsian = +d.jumlah_isian || 0;
+    const jUraian = +d.jumlah_uraian || 0;
+    if (jSoal + jIsian + jUraian <= 0) {
+      return toast('Minimal harus ada 1 soal (PG, Isian, atau Uraian)', 'err');
     }
-  } else if (kind === 'jadwal') {
-    const n = Math.max(0, Math.min(50, +fd.jumlah_soal || 0));
-    const ni = Math.max(0, Math.min(20, +fd.jumlah_isian || 0));
-    const nu = Math.max(0, Math.min(20, +fd.jumlah_uraian || 0));
     const row = {
-      nama_ujian: fd.nama_ujian.trim(), jenis: fd.jenis, guru_id: fd.guru_id, kelas_id: fd.kelas_id,
-      kkm: +fd.kkm, tanggal: fd.tanggal, jam_mulai: fd.jam_mulai, jam_selesai: fd.jam_selesai,
-      jumlah_soal: n, jumlah_opsi: +fd.jumlah_opsi,
-      skor_benar: +fd.skor_benar, skor_salah: +fd.skor_salah, skor_kosong: +fd.skor_kosong,
-      jumlah_isian: ni, skor_isian: +fd.skor_isian || 2, skor_salah_isian: +fd.skor_salah_isian || 0, skor_kosong_isian: +fd.skor_kosong_isian || 0,
-      jumlah_uraian: nu, skor_uraian: +fd.skor_uraian || 5, skor_salah_uraian: +fd.skor_salah_uraian || 0, skor_kosong_uraian: +fd.skor_kosong_uraian || 0,
-      status: fd.status
+      nama_ujian: d.nama_ujian.trim(), jenis: d.jenis, kkm: +d.kkm || 0, guru_id: d.guru_id, kelas_id: d.kelas_id,
+      tanggal: d.tanggal || null, jam_mulai: d.jam_mulai || null, jam_selesai: d.jam_selesai || null,
+      jumlah_soal: jSoal, jumlah_opsi: +d.jumlah_opsi,
+      skor_benar: +d.skor_benar, skor_salah: +d.skor_salah, skor_kosong: +d.skor_kosong,
+      jumlah_isian: jIsian, skor_isian: +d.skor_isian,
+      skor_salah_isian: +d.skor_salah_isian, skor_kosong_isian: +d.skor_kosong_isian,
+      jumlah_uraian: jUraian, skor_uraian: +d.skor_uraian,
+      skor_salah_uraian: +d.skor_salah_uraian, skor_kosong_uraian: +d.skor_kosong_uraian,
+      status: d.status
     };
-    if (await guard(async () => {
-      if (fd.id) {
-        await dbUpdate('jadwal', fd.id, row);
-        for (const k of D().kunci.filter(k => k.jadwal_id === fd.id)) {
-          await dbUpdate('kunci', k.id, {
-            jawaban: Array.from({ length: n }, (_, i) => k.jawaban?.[i] || ''),
-            isian: normalizeList(k.isian, ni, row.skor_isian),
-            uraian: normalizeList(k.uraian, nu, row.skor_uraian)
-          });
-        }
-      } else {
-        const [nj] = await dbInsert('jadwal', [row]);
-        await dbInsert('kunci', [{
-          jadwal_id: nj.id,
-          paket: 'A',
-          jawaban: Array(n).fill(''),
-          isian: normalizeList([], ni, row.skor_isian),
-          uraian: normalizeList([], nu, row.skor_uraian)
-        }]);
-      }
-      await reload(['jadwal', 'kunci']);
+    const ok = await guard(async () => {
+      if (d.id) await dbUpdate('jadwal', d.id, row);
+      else await dbInsert('jadwal', [row]);
+      await reload(['jadwal']);
       return true;
-    }, 'Menyimpan…')) {
-      toast('Jadwal ujian tersimpan');
-      closeModal();
-      renderView();
-    }
-  } else if (kind === 'settings') {
+    }, 'Menyimpan…');
+    if (ok) { closeModal(); renderView(); toast('Jadwal tersimpan'); }
+  }
+  else if (type === 'settings') {
     const row = {
-      nama_sekolah: fd.nama_sekolah.trim(),
-      npsn: fd.npsn.trim(),
-      alamat: fd.alamat.trim(),
-      kota: fd.kota.trim(),
-      tahun_ajaran: fd.tahun_ajaran.trim(),
-      semester: fd.semester,
-      kepala_sekolah: fd.kepala_sekolah.trim(),
-      nip_kepala: fd.nip_kepala.trim(),
-      kkm_default: +fd.kkm_default,
-      logo: fd.logo.trim(),
-      theme_pri: fd.theme_pri || '#FFD426',
-      theme_outer: fd.theme_outer || '#FFD426',
-      theme_deco1: fd.theme_deco1 || '#FF4D8D',
-      theme_deco2: fd.theme_deco2 || '#4F46E5',
+      nama_sekolah: d.nama_sekolah.trim(), npsn: d.npsn.trim(), kota: d.kota.trim(), alamat: d.alamat.trim(),
+      tahun_ajaran: d.tahun_ajaran.trim(), semester: d.semester, kepala_sekolah: d.kepala_sekolah.trim(),
+      nip_kepala: d.nip_kepala.trim(), kkm_default: +d.kkm_default || 75, logo: d.logo.trim(),
+      theme_pri: d.theme_pri || '#FFD426',
+      theme_outer: d.theme_outer || '#FFD426',
+      theme_deco1: d.theme_deco1 || '#FF4D8D',
+      theme_deco2: d.theme_deco2 || '#4F46E5',
       updated_at: new Date().toISOString()
     };
-    if (await guard(async () => {
+    const ok = await guard(async () => {
       if (IS_PREVIEW) {
-        await dbUpdate('settings', 'default', row);
+        if (MEM.school_settings[0]) Object.assign(MEM.school_settings[0], row);
+        else MEM.school_settings = [{ id: 'default', ...row }];
       } else {
-        const { error } = await supabase.from('school_settings').upsert({ id: 'default', ...row }, { onConflict: 'id' });
-        if (error) throw error;
+        const { db, doc, setDoc } = fb;
+        await setDoc(doc(db, 'school_settings', 'default'), row, { merge: true });
       }
       await reload(['settings']);
       return true;
-    }, 'Menyimpan…')) {
-      toast('Pengaturan sekolah & warna tema tersimpan');
-      render();
-    }
+    }, 'Menyimpan…');
+    if (ok) { renderView(); toast('Pengaturan & warna tema disimpan'); }
   }
 });
 
-/* ===================== INISIALISASI APLIKASI ===================== */
-(async () => {
+/* ===================== INISIALISASI FIREBASE & START ===================== */
+(async function init() {
+  if (IS_PREVIEW) {
+    seedDummyPreview();
+    S.ready = true;
+    applyTheme(MEM.school_settings[0]);
+    render();
+    return;
+  }
+
+  // Validasi konfigurasi Firebase saat IS_PREVIEW = false
+  if (!firebaseConfig || !firebaseConfig.apiKey || firebaseConfig.apiKey.includes('API_KEY_ANDA') || firebaseConfig.projectId.includes('PROJECT_ID')) {
+    S.setupError = 'Isi terlebih dahulu objek firebaseConfig dengan kredensial Project Firebase Anda pada bagian atas kode.';
+    S.ready = true;
+    render();
+    return;
+  }
+
   try {
-    if (IS_PREVIEW) {
-      seedDummyPreview();
-      S.data.settings = clone(MEM.school_settings[0]);
-      applyTheme(S.data.settings);
-    } else {
-      if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_URL === 'URL_SUPABASE_ANDA') {
-        S.setupError = 'SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi.';
-        S.ready = true;
-        render();
-        return;
-      }
-      const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const [{ initializeApp }, authMod, fsMod] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js')
+    ]);
 
-      await restoreSession();
-      if (S.user) {
-        await loadAll();
-      } else {
-        await reload(['settings']);
-      }
+    const app = initializeApp(firebaseConfig);
+    const auth = authMod.getAuth(app);
+    const db = fsMod.getFirestore(app);
 
-      supabase.auth.onAuthStateChange((event, session) => {
-        if (event === 'SIGNED_OUT' && S.user?.role === 'admin') {
-          S.user = null;
-          render();
+    fb = {
+      auth,
+      db,
+      signInWithEmailAndPassword: authMod.signInWithEmailAndPassword,
+      signOut: authMod.signOut,
+      onAuthStateChanged: authMod.onAuthStateChanged,
+      collection: fsMod.collection,
+      doc: fsMod.doc,
+      getDoc: fsMod.getDoc,
+      getDocs: fsMod.getDocs,
+      setDoc: fsMod.setDoc,
+      updateDoc: fsMod.updateDoc,
+      deleteDoc: fsMod.deleteDoc,
+      query: fsMod.query,
+      where: fsMod.where,
+      writeBatch: fsMod.writeBatch
+    };
+
+    // Pulihkan sesi Admin jika masih aktif di Firebase Auth
+    await new Promise(resolve => {
+      const unsub = authMod.onAuthStateChanged(auth, async u => {
+        unsub();
+        if (u) {
+          try {
+            const adminSnap = await fsMod.getDoc(fsMod.doc(db, 'admin_users', u.uid));
+            if (adminSnap.exists()) {
+              const adminData = adminSnap.data();
+              S.user = { role: 'admin', id: u.uid, nama: adminData.nama || 'Administrator', email: u.email };
+              await loadAll();
+            }
+          } catch (e) {
+            console.error(e);
+          }
         }
+        resolve();
       });
-    }
+    });
+
+    S.ready = true;
+    render();
   } catch (e) {
     console.error(e);
-    S.setupError = 'Gagal terhubung ke Supabase: ' + errMsg(e);
+    S.setupError = errMsg(e);
+    S.ready = true;
+    render();
   }
-  S.ready = true;
-  render();
 })();
 </script>
 </body>
